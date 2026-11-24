@@ -1,0 +1,75 @@
+#include "spi1.h"
+
+static SPI_HandleTypeDef spi1 = {};
+
+// PA4 - CS
+// PA5 - SCK
+// PA7 - MOSI
+#define SPI1_CS_PIN     (GPIO_PIN_4)
+#define SPI1_CS_PORT    (GPIOA)
+#define SPI1_SCK_PIN    (GPIO_PIN_5)
+#define SPI1_SCK_PORT   (GPIOA)
+// #define SPI1_MISO_PIN   (GPIO_PIN_6)
+// #define SPI1_MISO_PORT  (GPIOA)
+#define SPI1_MOSI_PIN   (GPIO_PIN_7)
+#define SPI1_MOSI_PORT  (GPIOA)
+
+/// ***************************************************************************
+/// @brief Initialize SPI1
+/// ***************************************************************************
+void spi1_init() {
+    // Setup CS pin
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin   = SPI1_CS_PIN;
+    gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull  = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(SPI1_CS_PORT, &gpio);
+    HAL_GPIO_WritePin(SPI1_CS_PORT, SPI1_CS_PIN, GPIO_PIN_SET);
+
+    // Setup SPI1 pins
+    gpio.Pin       = SPI1_SCK_PIN | SPI1_MOSI_PIN;
+    gpio.Mode      = GPIO_MODE_AF_PP;
+    gpio.Pull      = GPIO_NOPULL;
+    gpio.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio.Alternate = GPIO_AF5_SPI1;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    spi1.Instance               = SPI1;
+    spi1.Init.Mode              = SPI_MODE_MASTER;         // Master mode
+    spi1.Init.Direction         = SPI_DIRECTION_2LINES;
+    spi1.Init.DataSize          = SPI_DATASIZE_8BIT;       // 8 bit
+    spi1.Init.CLKPolarity       = SPI_POLARITY_LOW;        // CPOL = 0
+    spi1.Init.CLKPhase          = SPI_PHASE_1EDGE;         // CPHA = 0
+    spi1.Init.NSS               = SPI_NSS_SOFT;
+    spi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4; // 72 MHz / 4 = 18 MHz
+    spi1.Init.FirstBit          = SPI_FIRSTBIT_MSB;        // MSB first
+    if (HAL_SPI_Init(&spi1) != HAL_OK) {
+        while(1);
+    }
+
+    // __HAL_SPI_ENABLE(&spi1);
+}
+
+/// ***************************************************************************
+/// @brief Pull CS low to select SPI device.
+/// ***************************************************************************
+void spi1_select() {
+    HAL_GPIO_WritePin(SPI1_CS_PORT, SPI1_CS_PIN, GPIO_PIN_RESET);
+}
+
+/// ***************************************************************************
+/// @brief Release CS high to deselect SPI device.
+/// ***************************************************************************
+void spi1_deselect() {
+    HAL_GPIO_WritePin(SPI1_CS_PORT, SPI1_CS_PIN, GPIO_PIN_SET);
+}
+
+/// ***************************************************************************
+/// @brief Transmit data buffer over SPI1.
+/// @param data Pointer to data buffer.
+/// @param size Buffer size in bytes.
+/// ***************************************************************************
+void spi1_write(uint8_t* data, uint16_t size) {
+    HAL_SPI_Transmit(&spi1, data, size, 100);
+}

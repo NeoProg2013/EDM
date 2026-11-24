@@ -3,6 +3,7 @@
 #include "spark.h"
 #include "telemetry.h"
 #include "motion_controller.h"
+#include "display.h"
 
 // #define DEBUG_PIN_1                 (PD10)
 // #define DEBUG_PIN_2                 (PD9)
@@ -31,7 +32,7 @@ TIM_HandleTypeDef g_htim8 = {0};
 //    - TIM_CHANNEL_1 -> длительность высокого уровня сигнала (мкс)
 //    - TIM_CHANNEL_2 -> полный период сигнала между соседними фронтами (мкс)
 //
-void init_feedback() {
+void feedback_init() {
     GPIO_InitTypeDef x_step_gpio = {0};
     x_step_gpio.Pin       = FEEDBACK_PIN;
     x_step_gpio.Mode      = GPIO_MODE_AF_PP;
@@ -115,6 +116,7 @@ static void system_clock_init() {
     __HAL_RCC_TIM8_CLK_ENABLE();
     __HAL_RCC_USART2_CLK_ENABLE();
     __HAL_RCC_DMA1_CLK_ENABLE();
+    __HAL_RCC_SPI1_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -133,7 +135,8 @@ int main() {
     tension_init();
     tension_start();
     spark_pwm_init();
-    init_feedback();
+    feedback_init();
+    display_init();
 
     // Motion core
     motion_controller.init();
@@ -256,5 +259,9 @@ int main() {
                 is_periph_enabled = false;
             }
         }
+
+        //
+        // UI
+        display_process();
     }
 }

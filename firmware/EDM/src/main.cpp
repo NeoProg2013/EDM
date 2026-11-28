@@ -49,9 +49,9 @@ static void system_clock_init() {
     __HAL_RCC_TIM3_CLK_ENABLE();
     __HAL_RCC_TIM4_CLK_ENABLE();
     __HAL_RCC_TIM8_CLK_ENABLE();
-    __HAL_RCC_USART2_CLK_ENABLE();
     __HAL_RCC_DMA1_CLK_ENABLE();
     __HAL_RCC_SPI1_CLK_ENABLE();
+    __HAL_RCC_SPI2_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -77,7 +77,7 @@ int main() {
         //
         // Erosion control
         pulse_generator_process();
-        
+
         if (pulse_generator_is_active()) {
             if (pulse_generator_is_erosion_active()) {
                 motion_controller.lock();

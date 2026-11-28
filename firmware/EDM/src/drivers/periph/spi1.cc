@@ -1,4 +1,5 @@
 #include "spi1.h"
+#include "stm32f4xx_hal.h"
 
 static SPI_HandleTypeDef spi1 = {};
 
@@ -15,7 +16,7 @@ static SPI_HandleTypeDef spi1 = {};
 #define SPI1_MOSI_PORT  (GPIOA)
 
 /// ***************************************************************************
-/// @brief Initialize SPI1
+/// @brief Initialize SPI
 /// ***************************************************************************
 void spi1_init() {
     // Setup CS pin
@@ -35,6 +36,7 @@ void spi1_init() {
     gpio.Alternate = GPIO_AF5_SPI1;
     HAL_GPIO_Init(GPIOA, &gpio);
 
+    // Setup SPI
     spi1.Instance               = SPI1;
     spi1.Init.Mode              = SPI_MODE_MASTER;         // Master mode
     spi1.Init.Direction         = SPI_DIRECTION_2LINES;
@@ -47,8 +49,6 @@ void spi1_init() {
     if (HAL_SPI_Init(&spi1) != HAL_OK) {
         while(1);
     }
-
-    // __HAL_SPI_ENABLE(&spi1);
 }
 
 /// ***************************************************************************
@@ -66,10 +66,19 @@ void spi1_deselect() {
 }
 
 /// ***************************************************************************
-/// @brief Transmit data buffer over SPI1.
+/// @brief Transmit data buffer over SPI.
 /// @param data Pointer to data buffer.
 /// @param size Buffer size in bytes.
 /// ***************************************************************************
-void spi1_write(uint8_t* data, uint16_t size) {
-    HAL_SPI_Transmit(&spi1, data, size, 100);
+bool spi1_write(uint8_t* data, uint16_t size) {
+    return HAL_SPI_Transmit(&spi1, data, size, 25) == HAL_OK;
+}
+
+/// ***************************************************************************
+/// @brief Exchange bytes in place: each transmitted byte is replaced by the received byte.
+/// @param data Pointer to data buffer.
+/// @param size Buffer size in bytes.
+/// ***************************************************************************
+bool spi1_exchange(uint8_t* data, uint16_t size) {
+    return HAL_SPI_TransmitReceive(&spi1, data, data, size, 25) == HAL_OK;
 }

@@ -1,5 +1,5 @@
 #include "core.h"
-#include "tension.h"
+#include "feed-controller.h"
 #include "HX711.h"
 
 #define HEAD_FEEDER_EN_PIN          (GPIO_PIN_11)

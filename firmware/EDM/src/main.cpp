@@ -77,10 +77,13 @@ int main() {
         //
         // Erosion control
         pulse_generator_process();
-        if (pulse_generator_is_erosion_active()) {
-            motion_controller.lock();
-        } else {
-            motion_controller.unlock();
+        
+        if (pulse_generator_is_active()) {
+            if (pulse_generator_is_erosion_active()) {
+                motion_controller.lock();
+            } else {
+                motion_controller.unlock();
+            }
         }
         
         // 
@@ -157,14 +160,14 @@ int main() {
             if (!is_periph_enabled) {
                 tension_start();
                 pulse_generator_start();
-                motion_controller.unlock();
+                motion_controller.unlock(); // Resume motion
                 is_periph_enabled = true;
             }
         } else {
             if (is_periph_enabled) {
                 tension_stop();
                 pulse_generator_stop();
-                motion_controller.lock();
+                motion_controller.lock(); // Pause motion
                 is_periph_enabled = false;
             }
         }

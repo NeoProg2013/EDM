@@ -144,7 +144,7 @@ bool motion_controller_t::dequeue_motion(motion_t* motion) {
 /// ***************************************************************************
 void motion_controller_t::start_new_motion(const motion_t& motion) {
     // Set target point
-    if (motion.ABSOLUTE) {
+    if (motion.type == motion_t::ABSOLUTE) {
         m_x_axis.set_target(motion.x);
         m_y_axis.set_target(motion.y);
     } else { // RELATIVE

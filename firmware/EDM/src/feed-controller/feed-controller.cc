@@ -151,7 +151,7 @@ void tension_stop() {
     }
 
     // Disable drivers
-    HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET);  // Disable feeder driver
+    // HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET);  // Disable feeder driver
     HAL_TIM_PWM_Stop(&g_head_feeder_htim, TIM_CHANNEL_1);
     HAL_TIM_PWM_Stop(&g_head_brake_htim, TIM_CHANNEL_4);
 

@@ -252,12 +252,8 @@ gui_output_t gui_process(const gui_input_t& input) {
 
     //
     // Keyboard
-    keyboard_state_t keyboard_state = keyboard_process();
-
-    // All buttons released?
     static bool is_buttons_release = false;
-    is_buttons_release = (!keyboard_state.btn_start_stop && !keyboard_state.btn_left && !keyboard_state.btn_down && 
-                          !keyboard_state.btn_center && !keyboard_state.btn_right && !keyboard_state.btn_up);
+    keyboard_state_t keyboard_state = keyboard_process();
 
     //
     // GUI process
@@ -334,6 +330,10 @@ gui_output_t gui_process(const gui_input_t& input) {
             }
         }
     }
+
+    // All buttons released?
+    is_buttons_release = (!keyboard_state.btn_start_stop && !keyboard_state.btn_left && !keyboard_state.btn_down && 
+                          !keyboard_state.btn_center && !keyboard_state.btn_right && !keyboard_state.btn_up);
 
     return output;
 }

@@ -16,6 +16,7 @@ void pulse_generator_set_t0(uint16_t t);
 void pulse_generator_set_t1(uint16_t t);
 
 uint16_t pulse_generator_get_freq();
+bool pulse_generator_is_active();
 bool pulse_generator_is_erosion_active();
 
 #endif // PULSE_GENERATOR_H

@@ -16,9 +16,6 @@ static uint16_t g_spark_freq    = 0;
 static bool g_is_enabled        = false;
 static bool g_is_erosion_active = false;
 
-// Stats
-static uint32_t g_arc_counter = 0;
-
 
 void pulse_generator_init() {
     // MOFSET gnd: PA0 GND
@@ -105,7 +102,6 @@ void pulse_generator_process() {
     if (current_cnt > 1000 || low_us < 1) { // current_cnt > 1000 us -- no pulse long time
         g_is_erosion_active = true;
         s_arc_last_time_ms = HAL_GetTick();
-        ++g_arc_counter;
     } else {
         if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
             g_is_erosion_active = false;
@@ -116,8 +112,15 @@ void pulse_generator_process() {
 uint16_t pulse_generator_get_t0() { return g_spark_t0_us; }
 uint16_t pulse_generator_get_t1() { return g_spark_t1_us; }
 
-void pulse_generator_set_t0(uint16_t t) { g_spark_t0_us = constrain(t, 200, 500); }
-void pulse_generator_set_t1(uint16_t t) { g_spark_t1_us = constrain(t, 1, 10);    }
+void pulse_generator_set_t0(uint16_t t) { 
+    g_spark_t0_us = constrain(t, 200, 500); 
+    pulse_generator_update();
+}
+void pulse_generator_set_t1(uint16_t t) {
+    g_spark_t1_us = constrain(t, 1, 10);
+    pulse_generator_update();
+}
 
+bool pulse_generator_is_active() { return g_is_enabled; }
 bool pulse_generator_is_erosion_active() { return g_is_erosion_active; }
 uint16_t pulse_generator_get_freq() { return g_spark_freq; }

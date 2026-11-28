@@ -1,6 +1,6 @@
 # EDM controller firmware
 
-These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM32F407VE wire EDM controller. The companion UI firmware is in `../UI/`; consult it before changing the serial protocol.
+These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM32F407VE wire EDM controller with a local display and keyboard. The former companion firmware remains in `../UI/`, but this controller no longer uses the serial telemetry link.
 
 ## Build and development
 
@@ -17,13 +17,14 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 |---|---|
 | `src/main.cpp` | Entry point, clock setup, subsystem startup and main loop |
 | `src/core.{h,cpp}` | Shared HAL includes/helpers and `HAL_GetTickUs()` derived from SysTick |
-| `src/isr.cc` | HardFault, SysTick (`HAL_IncTick`), USART2 and DMA1 Stream 6 handlers |
+| `src/isr.cc` | HardFault and SysTick (`HAL_IncTick`) handlers |
 | `src/pulse-generator/` | Spark PWM, TIM8 input capture, erosion detection |
 | `src/feed-controller/` | Wire feeder/brake PWM, HX711 tension control via `tension_*` |
 | `src/drivers/stepper_driver.*` | Polled GPIO STEP/DIR/EN driver |
+| `src/drivers/ILI9225/`, `src/drivers/periph/spi1.*` | LCD driver and blocking SPI1 transport (21 MHz) |
+| `src/gui/` | Local status, movement and menu pages; keyboard polling and debounce; GUI inputs and commands |
 | `src/kinematics/` | XY axes, positions in steps, 64-entry move queue, Bresenham stepping |
 | `src/gcode-parser/` | Standalone G/M line parser with optional X/Y coordinates; not wired to `main()` |
-| `src/telemetry/` | Binary serial link, TX DMA and byte-at-a-time RX interrupts |
 | `lib/HX711/` | Bit-banged load-cell ADC driver; `read()` masks interrupts during transfer |
 
 ## Clocks and pins
@@ -36,38 +37,25 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 | Feedback | PC6 = TIM8_CH1/TI1; capture channel 2 also reads TI1 internally |
 | X axis | PA8 EN, PA12 DIR, PA11 STEP (GPIO) |
 | Y axis | PA8 EN, PA10 DIR, PA9 STEP (GPIO) |
-| Wire feeder | PD11 EN, PD12 = TIM4_CH1 STEP |
+| Wire feeder | PA8 EN, PD12 = TIM4_CH1 STEP |
 | Wire brake | PA8 EN, PC9 = TIM3_CH4 STEP |
 | HX711 | PB11 VCC, PB12 GND, PB13 DOUT, PB14 SCK |
-| Controller UART | PA2 TX, PA3 RX, USART2 |
+| ILI9225 | PA4 CS, PA5 SPI1 SCK, PA7 SPI1 MOSI, PA6 RS, PC4 backlight, PC5 reset |
+| Keyboard | PE1 start/stop, PE0 left, PB9 down, PB8 up, PB7 right, PB6 center; active low with pull-ups |
 
-**PA8 is shared by X, Y, and the wire brake in the firmware.** These active-low enables are not independent. Check the board wiring before changing the map or assuming one subsystem can disable its driver without affecting the others.
+**PA8 is the shared active-low enable for X, Y, the wire feeder, and the wire brake.** `tension_stop()` stops both wire STEP outputs without deasserting PA8. Check the board wiring before changing the map or assuming any driver can be disabled independently.
 
 ## Runtime and timing
 
-- Startup: `HAL_Init()`, `system_clock_init()`, telemetry initialization (arms RX), tension initialization and start, pulse-generator initialization (also initializes feedback), then motion initialization.
-- Main loop: `pulse_generator_process()` updates the erosion state; that state gates new XY steps via `motion_controller.lock()` / `unlock()`. Then the loop processes tension, motion, and changes to `g_is_enabled`. The motion lock does not cancel a pulse already in progress or power down the drivers.
-- The telemetry TX, received-command handling, and connection-loss shutdown block in `main.cpp` is currently commented out. There is no active RX path setting `g_is_enabled`, which starts `false`; spark PWM is not started by the normal boot path, but tension is started explicitly.
-- XY software step timing depends on how often the main loop calls `process()`, not on a timer PWM channel. Keep blocking work out of this loop and account for HX711 interrupt masking when adding real-time work.
-- Before enabling jog commands, verify relative moves: `start_new_motion()` tests `motion.ABSOLUTE` (the zero-valued enum constant) instead of comparing `motion.type`, so it currently treats even absolute commands as relative.
+- Startup: `HAL_Init()`, `system_clock_init()`, tension initialization and start, pulse-generator initialization (including feedback), `gui_init()`, then motion initialization. Wire feed starts at boot; spark PWM does not.
+- Main loop: process spark feedback, tension, motion, and the GUI, then handle GUI commands and enable/disable transitions. Feedback gates new XY steps only while the generator is active. Stopping erosion stops the generator and wire PWM and locks motion until the next start. The lock does not cancel a pulse already in progress, clear queued moves, or power down drivers.
+- `gui_process()` polls six buttons with a 50 ms debounce and renders each page in small batches. Status and menu actions require a new press after all buttons were released; the movement page uses held directions to request 1,000-step relative moves when motion is idle. `main()` samples start/stop and T0/T1 commands at roughly 500 ms intervals without queuing them, so a press event can be missed.
+- XY software step timing depends on how often the main loop calls `process()`, not on a timer PWM channel. Account for blocking LCD transfers (especially page clears) and HX711 interrupt masking when changing the loop.
 - Tension control averages 20 readings, uses an offset of 175000 and a scale of 1700 bins/g, and adjusts brake period with a proportional rule around a 1,200,000-bin target. The feeder adjustment is commented out.
 
 ### Spark PWM and feedback
 
 - TIM2 PWM mode 1 drives PA1. Generator `t1` is commanded ON time and `t0` is commanded OFF time; defaults are 1 µs and 300 µs. These are not the measured durations on PC6. `pulse_generator_start()` enables feedback before starting PWM.
-- The current code writes `ARR = t1 + t0` and `CCR2 = t1` on TIM2. The hardware period is `ARR + 1` ticks, so the actual period is one tick longer than the sum used for the reported frequency. Also review `pulse_generator_set_t1_us(t1, t0)` before wiring it to commands: it currently uses `std::min` (not lower-bound clamping), and zero values can lead to division by zero in the update function.
+- `pulse_generator_set_t0()` clamps to 200–500 µs and `pulse_generator_set_t1()` clamps to 1–10 µs; both call `pulse_generator_update()`. The update writes `ARR = t1 + t0` and `CCR2 = t1` on TIM2. The hardware period is `ARR + 1` ticks, one tick longer than the sum used for the reported frequency.
 - TIM8 is **not** synchronized to TIM2. It runs in slave reset mode on the falling edge of its own `TI1FP1` input. A fall captures the falling-to-falling interval into TIM8 `CCR1` and resets `CNT`; the next rise captures the low duration into TIM8 `CCR2`. `CCR2` retains its previous value until another capture. `CCR1` and `CCR2` are not an atomic pair.
-- `feedback_read()` returns `{CNT, CCR2}` without checking capture freshness. `pulse_generator_process()` flags active erosion when `CNT > 1000` or `CCR2 < 1`, increments its counter on each matching poll (not each pulse), and clears the state after more than 100 ms without a matching poll. TIM8 wraps after 65.536 ms without a reset; `CNT` alone is not a latched missing-signal detector. Check start-up validity, stale captures and wraparound before relying on feedback for a fault decision.
-
-## Telemetry wire format
-
-USART2 runs at 9600 baud, 8N1, with TX on DMA1 Stream 6 / Channel 4. When called, `telemetry_process()` attempts TX at 50 ms intervals if DMA is ready and checks RX progress roughly every 500 ms. It is not currently called by `main()`.
-
-Both directions use `0xAA` at the start and `0xDD` at the end. All 16-bit fields are big-endian. The checksum is the 16-bit sum of payload bytes, excluding both markers and the checksum itself.
-
-| Direction | Total | Layout (zero-based byte indices) |
-|---|---:|---|
-| EDM → UI | 24 bytes | `0` start; `1` EDM status; `2` step state; `3–4` frequency; `5–6` arc counter; `7–8` tension; `9–10` feeder period; `11–12` brake period; `13–14` T1; `15–16` T0; `17–18` X; `19–20` Y; `21–22` checksum; `23` stop |
-| UI → EDM | 10 bytes | `0` start; `1` command; `2` EDM status; `3–4` T0; `5–6` T1; `7–8` checksum; `9` stop |
-
-EDM X/Y positions are `int32_t` internally and the wire fields are signed 16-bit. On both sides the buffers and checksum lengths depend on `sizeof` of the message structs even though encoding/decoding is explicit. If the protocol changes, check offsets, sizes and checksums on both sides (`src/telemetry/` and `../UI/src/telemetry.*`), plus the consumers. Do not assume the serial monitor rate in `platformio.ini` is the device link rate.
+- `feedback_read()` returns `{CNT, CCR2}` without checking capture freshness. `pulse_generator_process()` flags active erosion when `CNT > 1000` or `CCR2 < 1` and clears the state after more than 100 ms without a matching poll. TIM8 wraps after 65.536 ms without a reset; `CNT` alone is not a latched missing-signal detector. Check start-up validity, stale captures and wraparound before relying on feedback for a fault decision.

@@ -115,8 +115,8 @@ void stepper_driver_t::process() {
         return;
     }
 
-    //  1ms  _____
-    // _____| 1ms
+    // X ms  _____
+    // _____| X ms
     if (m_step_pin_state) {
         if (HAL_GetTickUs() - m_start_t1_us >= m_t1_time_us) {
             HAL_GPIO_WritePin(m_step_port, m_step_pin, GPIO_PIN_RESET);

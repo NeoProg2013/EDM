@@ -1,5 +1,5 @@
-#ifndef _STEPPER_DRIVER_H_
-#define _STEPPER_DRIVER_H_
+#ifndef STEPPER_DRIVER_H
+#define STEPPER_DRIVER_H
 #include "stm32f4xx_hal.h"
 
 class stepper_driver_t {
@@ -11,6 +11,7 @@ private:
     GPIO_TypeDef* m_step_port   { };
     uint16_t      m_step_pin    { };
 
+    // Default speed parameters
     uint64_t m_t1_time_us       {50};
     uint64_t m_t0_time_us       {50};
 

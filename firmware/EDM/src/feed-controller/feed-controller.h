@@ -1,5 +1,5 @@
-#ifndef __TENSION_H__
-#define __TENSION_H__
+#ifndef FEED_CONTROLLER_H
+#define FEED_CONTROLLER_H
 #include "core.h"
 
 void tension_init();
@@ -12,4 +12,4 @@ uint16_t tension_get_brake_period_us();
 uint16_t tension_get_tension_g();
 
 
-#endif // __TENSION_H__
+#endif // FEED_CONTROLLER_H

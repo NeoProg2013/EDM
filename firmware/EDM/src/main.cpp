@@ -1,9 +1,8 @@
 #include "core.h"
 #include "feed-controller.h"
 #include "pulse-generator.h"
-#include "telemetry.h"
 #include "motion_controller.h"
-#include "display.h"
+#include "gui.h"
 
 // #define DEBUG_PIN_1                 (PD10)
 // #define DEBUG_PIN_2                 (PD9)
@@ -66,69 +65,15 @@ int main() {
 
     //
     // Periph
-    telemetry_init();
     tension_init();
     tension_start();
     pulse_generator_init();
-    display_init();
+    gui_init();
 
     // Motion core
     motion_controller.init();
 
     while (1) {
-        // //
-        // // Telemetry
-        // tx_msg_t* tx_msg = telemetry_get_tx_msg();
-        // tx_msg->edm_status = spark_is_enabled();
-        // tx_msg->step_state = true;
-        // tx_msg->freq_hz    = spark_get_freq();
-        // tx_msg->arc_counter= g_arc_counter;
-        // tx_msg->tension_g  = tension_get_tension_g();
-        // tx_msg->feeder_us  = tension_get_feeder_period_us();
-        // tx_msg->brake_us   = tension_get_brake_period_us();
-        // tx_msg->t1         = spark_get_t1_us();
-        // tx_msg->t0         = spark_get_t0_us();
-        // tx_msg->x          = motion_controller.get_current_x();
-        // tx_msg->y          = motion_controller.get_current_y();
-        // telemetry_process();
-
-        // if (telemetry_get_connection_state()) {
-        //     rx_msg_t rx_msg;
-        //     telemetry_get_rx_msg(&rx_msg);
-
-        //     // Update EDM parameters
-        //     static uint32_t s_last_update_params_time_ms = 0;
-        //     if (HAL_GetTick() - s_last_update_params_time_ms > 500) {
-        //         s_last_update_params_time_ms = HAL_GetTick();
-
-        //         g_is_enabled = rx_msg.edm_status;
-        //         // TODO: 
-        //         // uint16_t t0;
-        //         // uint16_t t1;
-        //     }
-
-        //     // Manual head adjust
-        //     if (!motion_controller.is_busy()) {
-        //         static const int32_t OFFSET = 1000;
-        //         switch (rx_msg.cmd) {
-        //         case rx_msg_t::CMD_MOVE_UP:
-        //             motion_controller.move_rel(0, OFFSET);
-        //             break;
-        //         case rx_msg_t::CMD_MOVE_DOWN:
-        //             motion_controller.move_rel(0, -OFFSET);
-        //             break;
-        //         case rx_msg_t::CMD_MOVE_LEFT:
-        //             motion_controller.move_rel(-OFFSET, 0);
-        //             break;
-        //         case rx_msg_t::CMD_MOVE_RIGHT:
-        //             motion_controller.move_rel(OFFSET, 0);
-        //             break;
-        //         }
-        //     }
-        // } else { // Connection lost - shutdown
-        //     g_is_enabled = false;
-        // }
-
         //
         // Erosion control
         pulse_generator_process();
@@ -145,6 +90,65 @@ int main() {
         //
         // Motion core
         motion_controller.process();
+
+        //
+        // GUI
+        gui_input_t gui_input = {
+            .erosion_status = g_is_enabled,
+            .motion_state   = !motion_controller.is_busy(),
+            .freq_hz        = pulse_generator_get_freq(),
+            .tension_g      = tension_get_tension_g(),
+            .feeder_us      = tension_get_feeder_period_us(),
+            .brake_us       = tension_get_brake_period_us(),
+            .t1             = pulse_generator_get_t1(),
+            .t0             = pulse_generator_get_t0(),
+            .x              = motion_controller.get_current_x(),
+            .y              = motion_controller.get_current_y()
+        };
+        gui_output_t gui_output = gui_process(gui_input);
+
+        // Update parameters
+        static uint32_t s_last_update_params_time_ms = 0;
+        if (HAL_GetTick() - s_last_update_params_time_ms > 500) {
+            s_last_update_params_time_ms = HAL_GetTick();
+
+            switch (gui_output.cmd) {
+            case gui_output_t::CMD_TOOGLE_EROSION:
+                g_is_enabled = !g_is_enabled;
+                break;
+            case gui_output_t::CMD_INC_T0:
+                pulse_generator_set_t0(pulse_generator_get_t0() + 10);
+                break;
+            case gui_output_t::CMD_DEC_T0:
+                pulse_generator_set_t0(pulse_generator_get_t0() - 10);
+                break;
+            case gui_output_t::CMD_INC_T1:
+                pulse_generator_set_t1(pulse_generator_get_t1() + 1);
+                break;
+            case gui_output_t::CMD_DEC_T1:
+                pulse_generator_set_t1(pulse_generator_get_t1() - 1);
+                break;
+            }
+
+        }
+
+        // Manual head adjust
+        if (!motion_controller.is_busy()) {
+            switch (gui_output.cmd) {
+            case gui_output_t::CMD_MOVE_UP:
+                motion_controller.move_rel(0, 1000);
+                break;
+            case gui_output_t::CMD_MOVE_DOWN:
+                motion_controller.move_rel(0, -1000);
+                break;
+            case gui_output_t::CMD_MOVE_LEFT:
+                motion_controller.move_rel(-1000, 0);
+                break;
+            case gui_output_t::CMD_MOVE_RIGHT:
+                motion_controller.move_rel(1000, 0);
+                break;
+            }
+        }
 
         //
         // Shutdown
@@ -164,9 +168,5 @@ int main() {
                 is_periph_enabled = false;
             }
         }
-
-        //
-        // UI
-        display_process();
     }
 }

@@ -42,7 +42,7 @@ void spi1_init() {
     spi1.Init.CLKPolarity       = SPI_POLARITY_LOW;        // CPOL = 0
     spi1.Init.CLKPhase          = SPI_PHASE_1EDGE;         // CPHA = 0
     spi1.Init.NSS               = SPI_NSS_SOFT;
-    spi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4; // 72 MHz / 4 = 18 MHz
+    spi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4; // 84 MHz / 4 = 21 MHz
     spi1.Init.FirstBit          = SPI_FIRSTBIT_MSB;        // MSB first
     if (HAL_SPI_Init(&spi1) != HAL_OK) {
         while(1);

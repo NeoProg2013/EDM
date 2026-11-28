@@ -113,14 +113,11 @@ void pulse_generator_process() {
     }
 }
 
-std::pair<uint16_t, uint16_t> pulse_generator_get_pulse() {
-    return { g_spark_t1_us, g_spark_t0_us };
-}
+uint16_t pulse_generator_get_t0() { return g_spark_t0_us; }
+uint16_t pulse_generator_get_t1() { return g_spark_t1_us; }
 
-void pulse_generator_set_t1_us(uint16_t t1, uint16_t t0) {
-    g_spark_t0_us = std::min(t0, static_cast<uint16_t>(1));
-    g_spark_t1_us = std::min(t1, static_cast<uint16_t>(100));
-}
+void pulse_generator_set_t0(uint16_t t) { g_spark_t0_us = constrain(t, 200, 500); }
+void pulse_generator_set_t1(uint16_t t) { g_spark_t1_us = constrain(t, 1, 10);    }
 
 bool pulse_generator_is_erosion_active() { return g_is_erosion_active; }
 uint16_t pulse_generator_get_freq() { return g_spark_freq; }

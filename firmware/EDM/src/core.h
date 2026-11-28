@@ -43,28 +43,27 @@ extern uint64_t HAL_GetTickUs();
 // | PC6  | FEEDBACK         | TIM8 input capture | Feedback pulse measurement, AF3 | main.cpp                          |
 // | PC9  | HEAD_BRAKE_STEP  | TIM3_CH4           | Brake PWM output, AF2           | tension.cpp                       |
 // | PD12 | HEAD_FEEDER_STEP | TIM4_CH1           | Feeder PWM output, AF2          | tension.cpp                       |
+// | PB6  | BTN_CENTER       | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
+// | PB7  | BTN_RIGHT        | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
+// | PB8  | BTN_UP           | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
+// | PB9  | BTN_DOWN         | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
+// | PE0  | BTN_LEFT         | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
+// | PE1  | BTN_START_STOP   | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
 // +------+------------------+--------------------+---------------------------------+-----------------------------------+
 //
 // Peripheral summary:
 // - GPIO outputs: PA0 spark GND, PA8 steppers enable, PA9 Y_STEP, PA10 Y_DIR,
 //   PA11 X_STEP, PA12 X_DIR, PB11 HX711 VCC, PB12 HX711 GND, PB14 HX711 SCK
-// - GPIO inputs: PB13 HX711 DOUT
+// - GPIO inputs: PB13 HX711 DOUT, PB6-PB9 and PE0-PE1 keyboard buttons
 // - TIM2_CH2: PA1 spark PWM (spark.cpp)
 // - TIM3_CH4: PC9 brake PWM (tension.cpp)
 // - TIM4_CH1: PD12 feeder PWM (tension.cpp)
 // - TIM8 input capture: PC6 feedback (main.cpp)
-// - USART2: PA2 TX, PA3 RX (telemetry.cc, telemetry.h, isr.cc)
-// - DMA1_Stream6: USART2 TX DMA (telemetry.cc, telemetry.h, isr.cc)
-// - IRQs: USART2_IRQn, DMA1_Stream6_IRQn (telemetry.cc, isr.cc)
 //
 // Notes:
-// - TIM1 clock is enabled in main.cpp, but active TIM1 channel usage was not found in the current code.
-// - GPIOE clock is enabled in main.cpp, but active GPIOE pin usage was not found in the current code.
 // - PA8 is shared as common enable for both X and Y stepper drivers.
-
 
 // - SPI: PA5 / PA6 / PA7
 // - CS: PA4
-
 
 #endif // _CORE_H_

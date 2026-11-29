@@ -40,7 +40,7 @@ static bool wait_ready(uint32_t timeout_ms) {
         uint8_t value = 0;
         if (!read_bytes(&value, 1)) {
             return false;
-        };
+        }
         if (value == 0xFF) {
             return true;
         }
@@ -57,70 +57,111 @@ static bool release_card(void) {
 
 static uint8_t send_cmd(uint8_t cmd, uint32_t arg) {
     if (cmd & 0x80) {
-        uint8_t r1 = send_cmd(CMD55, 0);
-        if (r1 > 1) return r1;
+        if (uint8_t r1 = send_cmd(CMD55, 0); r1 > 1) {
+            return r1;
+        }
         cmd &= 0x7F;
     }
 
     if (cmd != CMD12) {
-        if (!release_card()) return 0xFF;
+        if (!release_card()) {
+            return 0xFF;
+        }
+
         spi2_select();
-        uint8_t dummy;
-        if (!read_bytes(&dummy, 1) || !wait_ready(500)) return 0xFF;
+        uint8_t dummy = 0;
+        if (!read_bytes(&dummy, 1) || !wait_ready(500)) {
+            return 0xFF;
+        }
     }
 
     uint8_t packet[] = {
-        (uint8_t)(0x40 | cmd), (uint8_t)(arg >> 24), (uint8_t)(arg >> 16),
-        (uint8_t)(arg >> 8), (uint8_t)arg, (cmd == CMD0) ? (uint8_t)0x95 : cmd == CMD8 ? (uint8_t)0x87 : (uint8_t)0x01
+        (uint8_t)(0x40 | cmd), 
+        (uint8_t)(arg >> 24), 
+        (uint8_t)(arg >> 16),
+        (uint8_t)(arg >>  8), 
+        (uint8_t)(arg >>  0), 
+        (cmd == CMD0) ? (uint8_t)0x95 : cmd == CMD8 ? (uint8_t)0x87 : (uint8_t)0x01
     };
-    if (!spi2_exchange(packet, sizeof(packet))) return 0xFF;
-    uint8_t r1;
-    if (cmd == CMD12 && !read_bytes(&r1, 1)) return 0xFF; // Discard stuff byte.
+    if (!spi2_exchange(packet, sizeof(packet))) {
+        return 0xFF;
+    }
+
+    uint8_t r1 = 0;
+    if (cmd == CMD12 && !read_bytes(&r1, 1)) {
+        return 0xFF; // Discard stuff byte.
+    }
     for (unsigned i = 0; i < 10; ++i) {
-        if (!read_bytes(&r1, 1)) return 0xFF;
-        if (!(r1 & 0x80)) return r1;
+        if (!read_bytes(&r1, 1)) {
+            return 0xFF;
+        }
+        if (!(r1 & 0x80)) {
+            return r1;
+        }
     }
     return 0xFF;
 }
 
 static bool receive_block(uint8_t* buffer) {
     uint32_t start = HAL_GetTick();
-    do {
-        uint8_t token;
-        if (!read_bytes(&token, 1)) return false;
+
+    while (HAL_GetTick() - start < 200) {
+        uint8_t token = 0;
+        if (!read_bytes(&token, 1)) {
+            return false;
+        }
         if (token == 0xFE) {
-            uint8_t crc[2];
+            uint8_t crc[2] = {};
             return read_bytes(buffer, BLOCK_SIZE) && read_bytes(crc, sizeof(crc));
         }
-        if (token != 0xFF) return false;
-    } while (HAL_GetTick() - start < 200);
+        if (token != 0xFF) {
+            return false;
+        }
+    }
+
     return false;
 }
 
 static bool wait_init(uint8_t cmd, uint32_t arg) {
     uint32_t start = HAL_GetTick();
-    do {
+
+    while (HAL_GetTick() - start < 1000) {
         uint8_t r1 = send_cmd(cmd, arg);
-        if (r1 == 0) return true;
-        if (r1 != 1) return false;
-    } while (HAL_GetTick() - start < 1000);
+        if (r1 == 0) {
+            return true;
+        }
+        if (r1 != 1) {
+            return false;
+        }
+    }
+
     return false;
 }
 
 static bool init_card(void) {
-    uint8_t response[4];
-    uint8_t clocks[10];
-    if (!read_bytes(clocks, sizeof(clocks)) || send_cmd(CMD0, 0) != 1) return false;
+    uint8_t response[4] = {};
+    uint8_t clocks[10] = {};
+    if (!read_bytes(clocks, sizeof(clocks)) || send_cmd(CMD0, 0) != 1) {
+        return false;
+    }
 
     uint8_t r1 = send_cmd(CMD8, 0x1AA);
     if (r1 == 1) {
-        if (!read_bytes(response, sizeof(response)) || response[2] != 1 || response[3] != 0xAA) return false;
-        if (!wait_init(ACMD41, 1UL << 30) || send_cmd(CMD58, 0) != 0) return false;
-        if (!read_bytes(response, sizeof(response))) return false;
+        if (!read_bytes(response, sizeof(response)) || response[2] != 1 || response[3] != 0xAA) {
+            return false;
+        }
+        if (!wait_init(ACMD41, 1UL << 30) || send_cmd(CMD58, 0) != 0) {
+            return false;
+        }
+        if (!read_bytes(response, sizeof(response))) {
+            return false;
+        }
         g_block_addressing = (response[0] & 0x40) != 0;
     } else if (r1 == 0x05) {
         uint8_t cmd = send_cmd(ACMD41, 0) <= 1 ? ACMD41 : CMD1; // SDv1 or MMCv3
-        if (!wait_init(cmd, 0)) return false;
+        if (!wait_init(cmd, 0)) {
+            return false;
+        }
     } else {
         return false;
     }
@@ -130,22 +171,32 @@ static bool init_card(void) {
 static bool sdcard_init(void) {
     g_card_ready = false;
     g_block_addressing = false;
+
     spi2_init();
     HAL_Delay(10);
     bool ok = init_card();
+
     g_card_ready = release_card() && ok;
     if (g_card_ready) {
         spi2_set_fast_speed();
     }
+
     return g_card_ready;
 }
 
 static bool sdcard_read_blocks(uint8_t* buffer, uint32_t lba, uint32_t count) {
-    if (!g_card_ready || !buffer || !count || count > SIZE_MAX / BLOCK_SIZE) return false;
+    if (!g_card_ready || count > SIZE_MAX / BLOCK_SIZE) {
+        return false;
+    }
+
     uint32_t last_lba = g_block_addressing ? UINT32_MAX : UINT32_MAX / BLOCK_SIZE;
-    if (lba > last_lba || count - 1 > last_lba - lba) return false;
+    if (lba > last_lba || count - 1 > last_lba - lba) {
+        return false;
+    }
+
     uint32_t address = g_block_addressing ? lba : lba * BLOCK_SIZE;
     bool multiple = count > 1;
+
     bool ok = send_cmd(multiple ? CMD18 : CMD17, address) == 0;
     if (ok) {
         for (uint32_t i = 0; i < count && ok; ++i) {
@@ -156,8 +207,11 @@ static bool sdcard_read_blocks(uint8_t* buffer, uint32_t lba, uint32_t count) {
             ok = ok && stopped;
         }
     }
+    
     ok = release_card() && ok;
-    if (!ok) g_card_ready = false;
+    if (!ok) {
+        g_card_ready = false;
+    }
     return ok;
 }
 

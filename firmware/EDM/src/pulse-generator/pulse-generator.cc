@@ -80,33 +80,30 @@ void pulse_generator_update() {
     __HAL_TIM_SET_COMPARE(&g_spark_htim, TIM_CHANNEL_2, g_spark_t1_us);
 }
 
-void pulse_generator_process() {
+bool pulse_generator_process() {
     if (!g_is_enabled) {
-        return;
+        return true;
+    }
+
+    // Short circuit - shutdown
+    if (feedback_is_short_circuit()) {
+        pulse_generator_stop();
+        return false;
     }
     
-    static uint32_t s_arc_last_time_ms = 0;
-
     // Алгоритм работы:
-    // - При коротком замыкании через проволоку длительность импульса составляет 3us
-    // - Условие "current_cnt > 10000" защита от жесткого КЗ, но такого быть не должно,
-    //   т.к. проволока имеет сопротивление и напряжение не упадет ниже порога срабатывания оптопары
-    // - Длительность импульса холостого хода - 3-12 us, видимо это связано с закрытием транзистора оптопары
-    // - При обычной работе генератора во время реза, длительность 1-2 us.
     // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
-    // В качестве критерия используется отсутствие искры, т.е. длительность HIGH >= 3 более 100мс
-    //
-    // low_us < 2 - for 3 us T1
-    // low_us < 1 - for 1 us T1
-    auto [current_cnt, low_us] = feedback_read();
-    if (current_cnt > 1000 || low_us < 1) { // current_cnt > 1000 us -- no pulse long time
-        g_is_erosion_active = true;
+    // В качестве критерия используется отсутствие искры 100 ms
+    static uint32_t s_arc_last_time_ms = 0;
+    if (feedback_is_spark_active()) {
         s_arc_last_time_ms = HAL_GetTick();
     } else {
         if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
             g_is_erosion_active = false;
         }
     }
+
+    return true;
 }
 
 uint16_t pulse_generator_get_t0() { return g_spark_t0_us; }

@@ -17,12 +17,12 @@ struct button_t {
     bool          last_state;
 };
 static button_t g_buttons[] = {
-    { .gpio_port = GPIOE, .gpio_pin = GPIO_PIN_1, .state = true, .timer = 0, .last_state = false }, // BUTTON_START_STOP
-    { .gpio_port = GPIOE, .gpio_pin = GPIO_PIN_0, .state = true, .timer = 0, .last_state = false }, // BUTTON_LEFT
-    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_9, .state = true, .timer = 0, .last_state = false }, // BUTTON_DOWN
-    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_8, .state = true, .timer = 0, .last_state = false }, // BUTTON_UP
-    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_7, .state = true, .timer = 0, .last_state = false }, // BUTTON_RIGHT
-    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_6, .state = true, .timer = 0, .last_state = false }, // BUTTON_CENTER
+    { .gpio_port = GPIOE, .gpio_pin = GPIO_PIN_0, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_START_STOP
+    { .gpio_port = GPIOE, .gpio_pin = GPIO_PIN_1, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_LEFT
+    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_7, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_DOWN
+    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_9, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_UP
+    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_8, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_RIGHT
+    { .gpio_port = GPIOB, .gpio_pin = GPIO_PIN_6, .state = true /* pull-up */, .timer = 0, .last_state = true }, // BUTTON_CENTER
 };
 
 //
@@ -33,7 +33,7 @@ static void update_button_state(button_t* btn);
 //
 // external API
 void keyboard_init() {
-    for (auto& b : g_buttons) {
+    for (button_t& b : g_buttons) {
         GPIO_InitTypeDef gpio = {0};
         gpio.Pin   = b.gpio_pin;
         gpio.Mode  = GPIO_MODE_INPUT;
@@ -44,7 +44,7 @@ void keyboard_init() {
 }
 
 keyboard_state_t keyboard_process() {
-    for (auto& b : g_buttons) {
+    for (button_t& b : g_buttons) {
         update_button_state(&b);
     }
     return keyboard_state_t{

@@ -7,7 +7,7 @@ void pulse_generator_init();
 void pulse_generator_start();
 void pulse_generator_stop();
 void pulse_generator_update();
-void pulse_generator_process();
+bool pulse_generator_process();
 
 // [t1, t0]
 uint16_t pulse_generator_get_t0();

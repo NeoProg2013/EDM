@@ -1,4 +1,5 @@
 #include "core.h"
+#include "feedback.h"
 
 extern "C" void HardFault_Handler(void) {
     while (true);

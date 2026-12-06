@@ -63,6 +63,9 @@ int main() {
     HAL_Init();
     system_clock_init();
 
+    // SEGGER_RTT_Init();
+    // SEGGER_RTT_WriteString(0, "Hello from PlatformIO via J-Link RTT!\r\n");
+
     //
     // Periph
     tension_init();
@@ -74,26 +77,6 @@ int main() {
     motion_controller.init();
 
     while (1) {
-        //
-        // Erosion control
-        pulse_generator_process();
-
-        if (pulse_generator_is_active()) {
-            if (pulse_generator_is_erosion_active()) {
-                motion_controller.lock();
-            } else {
-                motion_controller.unlock();
-            }
-        }
-        
-        // 
-        // Tension control
-        tension_process();
-
-        //
-        // Motion core
-        motion_controller.process();
-
         //
         // GUI
         gui_input_t gui_input = {
@@ -110,48 +93,64 @@ int main() {
         };
         gui_output_t gui_output = gui_process(gui_input);
 
-        // Update parameters
-        static uint32_t s_last_update_params_time_ms = 0;
-        if (HAL_GetTick() - s_last_update_params_time_ms > 500) {
-            s_last_update_params_time_ms = HAL_GetTick();
-
-            switch (gui_output.cmd) {
-            case gui_output_t::CMD_TOOGLE_EROSION:
-                g_is_enabled = !g_is_enabled;
-                break;
-            case gui_output_t::CMD_INC_T0:
-                pulse_generator_set_t0(pulse_generator_get_t0() + 10);
-                break;
-            case gui_output_t::CMD_DEC_T0:
-                pulse_generator_set_t0(pulse_generator_get_t0() - 10);
-                break;
-            case gui_output_t::CMD_INC_T1:
-                pulse_generator_set_t1(pulse_generator_get_t1() + 1);
-                break;
-            case gui_output_t::CMD_DEC_T1:
-                pulse_generator_set_t1(pulse_generator_get_t1() - 1);
-                break;
-            }
-
+        // Update EDM parameters
+        switch (gui_output.cmd) {
+        case gui_output_t::CMD_TOOGLE_EROSION:
+            g_is_enabled = !g_is_enabled;
+            break;
+        case gui_output_t::CMD_INC_T0:
+            pulse_generator_set_t0(pulse_generator_get_t0() + 10);
+            break;
+        case gui_output_t::CMD_DEC_T0:
+            pulse_generator_set_t0(pulse_generator_get_t0() - 10);
+            break;
+        case gui_output_t::CMD_INC_T1:
+            pulse_generator_set_t1(pulse_generator_get_t1() + 1);
+            break;
+        case gui_output_t::CMD_DEC_T1:
+            pulse_generator_set_t1(pulse_generator_get_t1() - 1);
+            break;
         }
-
+    
         // Manual head adjust
         if (!motion_controller.is_busy()) {
             switch (gui_output.cmd) {
-            case gui_output_t::CMD_MOVE_UP:
-                motion_controller.move_rel(0, 1000);
+            case gui_output_t::CMD_INC_X:
+                motion_controller.move_rel(500, 0);
                 break;
-            case gui_output_t::CMD_MOVE_DOWN:
-                motion_controller.move_rel(0, -1000);
+            case gui_output_t::CMD_DEC_X:
+                motion_controller.move_rel(-500, 0);
                 break;
-            case gui_output_t::CMD_MOVE_LEFT:
-                motion_controller.move_rel(-1000, 0);
+            case gui_output_t::CMD_INC_Y:
+                motion_controller.move_rel(0, 500);
                 break;
-            case gui_output_t::CMD_MOVE_RIGHT:
-                motion_controller.move_rel(1000, 0);
+            case gui_output_t::CMD_DEC_Y:
+                motion_controller.move_rel(0, -500);
                 break;
             }
         }
+
+        //
+        // Erosion control
+        if (!pulse_generator_process()) {
+            g_is_enabled = false;
+        }
+
+        if (pulse_generator_is_active()) {
+            if (pulse_generator_is_erosion_active()) {
+                motion_controller.lock();
+            } else {
+                motion_controller.unlock();
+            }
+        }
+        
+        // 
+        // Tension control
+        tension_process();
+
+        //
+        // Motion core
+        motion_controller.process();
 
         //
         // Shutdown

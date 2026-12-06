@@ -44,11 +44,12 @@ void spi1_init() {
     spi1.Init.CLKPolarity       = SPI_POLARITY_LOW;        // CPOL = 0
     spi1.Init.CLKPhase          = SPI_PHASE_1EDGE;         // CPHA = 0
     spi1.Init.NSS               = SPI_NSS_SOFT;
-    spi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4; // 84 MHz / 4 = 21 MHz
+    spi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_2; // 84 MHz / 2 = 42 MHz
     spi1.Init.FirstBit          = SPI_FIRSTBIT_MSB;        // MSB first
     if (HAL_SPI_Init(&spi1) != HAL_OK) {
         while(1);
     }
+    __HAL_SPI_ENABLE(&spi1); // spi1_write() bypasses HAL and expects SPE set
 }
 
 /// ***************************************************************************
@@ -70,8 +71,21 @@ void spi1_deselect() {
 /// @param data Pointer to data buffer.
 /// @param size Buffer size in bytes.
 /// ***************************************************************************
-bool spi1_write(uint8_t* data, uint16_t size) {
-    return HAL_SPI_Transmit(&spi1, data, size, 25) == HAL_OK;
+void spi1_write(uint8_t* data, uint16_t size) {
+    SPI_TypeDef* spi = spi1.Instance;
+
+    for (uint16_t i = 0; i < size; ++i) {
+        while (!(spi->SR & SPI_SR_TXE)) {}
+        spi->DR = data[i];
+    }
+
+    // Wait end of transfer
+    while (!(spi->SR & SPI_SR_TXE)) {}
+    while (spi->SR & SPI_SR_BSY) {}
+
+    // Clear OVR: RX data is not read in 2-line mode
+    (void)spi->DR;
+    (void)spi->SR;
 }
 
 /// ***************************************************************************

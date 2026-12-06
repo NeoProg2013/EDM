@@ -5,9 +5,7 @@
 void feedback_init();
 void feedback_start();
 void feedback_stop();
-
-// first: counter
-// second: t0, [us]
-std::pair<uint32_t, uint32_t> feedback_read();
+bool feedback_is_spark_active();
+bool feedback_is_short_circuit();
 
 #endif // FEEDBACK_H

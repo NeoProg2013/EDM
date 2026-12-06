@@ -20,14 +20,14 @@ struct gui_output_t {
     enum {
         CMD_NONE,
         CMD_TOOGLE_EROSION,
+        CMD_INC_X,
+        CMD_DEC_X,
+        CMD_INC_Y,
+        CMD_DEC_Y,
         CMD_INC_T0,
         CMD_DEC_T0,
         CMD_INC_T1,
-        CMD_DEC_T1,
-        CMD_MOVE_UP,
-        CMD_MOVE_DOWN,
-        CMD_MOVE_LEFT,
-        CMD_MOVE_RIGHT
+        CMD_DEC_T1
     };
     uint8_t  cmd            { };
 };

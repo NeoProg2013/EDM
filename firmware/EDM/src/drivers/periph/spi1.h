@@ -22,7 +22,7 @@ void spi1_deselect();
 /// @param data Pointer to data buffer.
 /// @param size Buffer size in bytes.
 /// ***************************************************************************
-bool spi1_write(uint8_t* data, uint16_t size);
+void spi1_write(uint8_t* data, uint16_t size);
 
 /// ***************************************************************************
 /// @brief Exchange bytes in place: each transmitted byte is replaced by the received byte.

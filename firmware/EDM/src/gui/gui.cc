@@ -1,0 +1,355 @@
+#include "gui.h"
+#include "ILI9225.h"
+#include "keyboard.h"
+
+#define MAIN_MENU_ITEM_EDM_STATUS        (0)
+
+#define EDM_PARAMETERS_ITEM_X            (0)
+#define EDM_PARAMETERS_ITEM_Y            (1)
+#define EDM_PARAMETERS_ITEM_T1           (2)
+#define EDM_PARAMETERS_ITEM_T0           (3)
+
+// UI pages
+enum ui_page_t {
+    PAGE_EDM_STATUS,
+    PAGE_MENU,
+};
+static ui_page_t g_page = PAGE_EDM_STATUS;
+static int8_t g_menu_item_idx = 0;
+static bool g_need_page_init = true;
+
+
+
+static void draw_page_edm_status(const gui_input_t& data) {
+    static uint32_t s_call_counter = 0;
+    static char itoa_buffer[12];
+    ++s_call_counter;
+
+    // Draw static text
+    if (g_need_page_init) {
+        ili9225_draw_string(5, 6, ILI9225_COLOR_GREEN, "STATUS");
+        ili9225_draw_hline(0, 20, 176, ILI9225_COLOR_WHITE);
+
+        int y = 30;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "       EDM:"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T0:"); y += 13;
+        y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Freq (Hz):"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "   Arc cnt:"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Tens. (g):"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Feed (us):"); y += 13;
+        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "Brake (us):"); y += 13;
+
+        g_need_page_init = false;
+    }
+    
+
+    int y = 30;
+
+    // EDM status
+    if (s_call_counter == 1) {
+        static bool s_last_v = !data.erosion_status;
+        if (s_last_v != data.erosion_status) {
+            if (data.erosion_status) {
+                ili9225_draw_string(90, y, ILI9225_COLOR_GREEN, "ON", 3);
+            } else {
+                ili9225_draw_string(90, y, ILI9225_COLOR_RED, "OFF", 3);
+            }
+            s_last_v = data.erosion_status;
+        }
+        return;
+    }
+    y += 13;
+
+    // X
+    if (s_call_counter == 2) {
+        static bool is_active = false;
+        if (g_menu_item_idx == EDM_PARAMETERS_ITEM_X) {
+            if (!is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->       X:");
+                is_active = true;
+            }
+        } else {
+            if (is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:");
+                is_active = false;
+            }
+        }
+
+        static int32_t s_last_v = data.x + 1;
+        if (s_last_v != data.x) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.x, itoa_buffer, 10), 6);
+            s_last_v = data.x;
+        }
+        return;
+    }
+    y += 13;
+
+    // Y
+    if (s_call_counter == 3) {
+        static bool is_active = false;
+        if (g_menu_item_idx == EDM_PARAMETERS_ITEM_Y) {
+            if (!is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->       Y:");
+                is_active = true;
+            }
+        } else {
+            if (is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:");
+                is_active = false;
+            }
+        }
+
+        static int32_t s_last_v = data.y + 1;
+        if (s_last_v != data.y) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.y, itoa_buffer, 10), 6);
+            s_last_v = data.y;
+        }
+        return;
+    }
+    y += 13;
+
+    // T1
+    if (s_call_counter == 4) {
+        static bool is_active = false;
+        if (g_menu_item_idx == EDM_PARAMETERS_ITEM_T1) {
+            if (!is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->      T1:");
+                is_active = true;
+            }
+        } else {
+            if (is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:");
+                is_active = false;
+            }
+        }
+    
+        static uint16_t s_last_v = data.t1 + 1;
+        if (s_last_v != data.t1) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.t1, itoa_buffer, 10), 5);
+            s_last_v = data.t1;
+        }
+        return;
+    }
+    y += 13;
+
+    // T0
+    if (s_call_counter == 5) {
+        static bool is_active = false;
+        if (g_menu_item_idx == EDM_PARAMETERS_ITEM_T0) {
+            if (!is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->      T0:");
+                is_active = true;
+            }
+        } else {
+            if (is_active) {
+                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T0:");
+                is_active = false;
+            }
+        }
+        
+        static uint16_t s_last_v = data.t0 + 1;
+        if (s_last_v != data.t0) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.t0, itoa_buffer, 10), 5);
+            s_last_v = data.t0;
+        }
+        return;
+    }
+    y += 13;
+
+    //
+    // DEBUG
+    y += 13;
+
+    // Freq
+    if (s_call_counter == 6) {
+        static uint16_t s_last_v = data.freq_hz + 1;
+        if (s_last_v != data.freq_hz) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.freq_hz, itoa_buffer, 10), 5);
+            s_last_v = data.freq_hz;
+        }
+        return;
+    }
+    y += 13;
+
+    // Arc counter
+    if (s_call_counter == 7) {
+        static uint16_t s_last_v = data.arc_counter + 1;
+        if (s_last_v != data.arc_counter) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.arc_counter, itoa_buffer, 10), 5);
+            s_last_v = data.arc_counter;
+        }
+        return;
+    }
+    y += 13;
+
+    // Tension (g)
+    if (s_call_counter == 8) {
+        static uint16_t s_last_v = data.tension_g + 1;
+        if (s_last_v != data.tension_g) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.tension_g, itoa_buffer, 10), 5);
+            s_last_v = data.tension_g;
+        }
+        return;
+    }
+    y += 13;
+
+    // Feeder freq
+    if (s_call_counter == 9) {
+        static uint16_t s_last_v = data.feeder_us + 1;
+        if (s_last_v != data.feeder_us) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.feeder_us, itoa_buffer, 10), 5);
+            s_last_v = data.feeder_us;
+        }
+        return;
+    }
+    y += 13;
+
+    // Brake freq
+    if (s_call_counter == 10) {
+        static uint16_t s_last_v = data.brake_us + 1;
+        if (s_last_v != data.brake_us) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.brake_us, itoa_buffer, 10), 5);
+            s_last_v = data.brake_us;
+        }
+        return;
+    }
+
+    s_call_counter = 0;
+}
+
+static void draw_page_menu() {
+    static uint32_t s_call_counter = 0;
+    ++s_call_counter;
+
+    // Header
+    if (s_call_counter == 1) {
+        ili9225_draw_string(5, 6, ILI9225_COLOR_GREEN, "MAIN MENU", 5);
+        ili9225_draw_hline(0, 20, 176, ILI9225_COLOR_WHITE);
+        return;
+    }
+    int y = 40;
+
+    if (s_call_counter == 2) {
+        if (g_menu_item_idx == MAIN_MENU_ITEM_EDM_STATUS) {
+            ili9225_draw_string(5, y, ILI9225_COLOR_YELLOW, "-> EDM STATUS");
+        } else {
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE,  "   EDM STATUS");
+        }
+        return;
+    }
+    y += 13;
+
+    s_call_counter = 0;
+}
+
+static void switch_page(ui_page_t new_page) {
+    ili9225_clear();
+    g_page = new_page;
+    g_menu_item_idx = 0;
+    g_need_page_init = true;
+}
+
+
+
+void gui_init() {
+    keyboard_init();
+
+    ili9225_init();
+    ili9225_clear();
+    ili9225_set_font(ili9225_font_terminal6x8);
+    ili9225_set_bg_color(ILI9225_COLOR_BLACK);
+}
+
+gui_output_t gui_process(const gui_input_t& input) {
+    gui_output_t output = {};
+
+    //
+    // Display update
+    static uint32_t s_last_update_time_ms = HAL_GetTick();
+    if (HAL_GetTick() - s_last_update_time_ms > 50) {
+        s_last_update_time_ms = HAL_GetTick();
+
+        if (g_page == ui_page_t::PAGE_EDM_STATUS) {
+            draw_page_edm_status(input);
+        } else if (g_page == ui_page_t::PAGE_MENU) {
+            draw_page_menu();
+        }
+        return output;
+    }
+    
+
+    //
+    // Keyboard
+    static bool is_buttons_release = false;
+    keyboard_state_t keyboard_state = keyboard_process();
+
+    //
+    // GUI process
+    if (g_page == ui_page_t::PAGE_EDM_STATUS) {
+        if (is_buttons_release) {
+            if (keyboard_state.btn_start_stop) {
+                output.cmd = gui_output_t::CMD_TOOGLE_EROSION;
+            } 
+            else if (keyboard_state.btn_center) {
+                switch_page(ui_page_t::PAGE_MENU);
+            } 
+            else if (keyboard_state.btn_down) {
+                g_menu_item_idx++;
+                if (g_menu_item_idx > EDM_PARAMETERS_ITEM_T0) {
+                    g_menu_item_idx = EDM_PARAMETERS_ITEM_X;
+                }
+            } 
+            else if (keyboard_state.btn_up) {
+                g_menu_item_idx--;
+                if (g_menu_item_idx < EDM_PARAMETERS_ITEM_X) {
+                    g_menu_item_idx = EDM_PARAMETERS_ITEM_T0;
+                }
+            }
+        }
+
+        if (keyboard_state.btn_left || keyboard_state.btn_right) {
+            switch (g_menu_item_idx) {
+            case EDM_PARAMETERS_ITEM_X:
+                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_X : gui_output_t::CMD_INC_X;
+                break;
+            case EDM_PARAMETERS_ITEM_Y:
+                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_Y : gui_output_t::CMD_INC_Y;
+                break;
+            case EDM_PARAMETERS_ITEM_T0: 
+                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_T0 : gui_output_t::CMD_INC_T0;
+                break;
+            case EDM_PARAMETERS_ITEM_T1: 
+                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_T1 : gui_output_t::CMD_INC_T0;
+                break;
+            }
+        }
+    } else if (g_page == ui_page_t::PAGE_MENU) {
+        if (is_buttons_release) {
+            if (keyboard_state.btn_down) {
+                g_menu_item_idx++;
+                if (g_menu_item_idx > 1) {
+                    g_menu_item_idx = 0;
+                }
+            } else if (keyboard_state.btn_up) {
+                g_menu_item_idx--;
+                if (g_menu_item_idx < 0) {
+                    g_menu_item_idx = 1;
+                }
+            } else if (keyboard_state.btn_center) {
+                if (g_menu_item_idx == MAIN_MENU_ITEM_EDM_STATUS) {
+                    switch_page(ui_page_t::PAGE_EDM_STATUS);
+                }
+            }
+        }
+    }
+
+    // All buttons released?
+    is_buttons_release = (!keyboard_state.btn_start_stop && !keyboard_state.btn_left && !keyboard_state.btn_down && 
+                          !keyboard_state.btn_center && !keyboard_state.btn_right && !keyboard_state.btn_up);
+
+    return output;
+}

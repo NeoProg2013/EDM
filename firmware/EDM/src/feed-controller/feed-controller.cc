@@ -2,13 +2,10 @@
 #include "feed-controller.h"
 #include "HX711.h"
 
-#define HEAD_FEEDER_EN_PIN          (GPIO_PIN_11)
-#define HEAD_FEEDER_EN_PORT         (GPIOD)
+#define HEAD_MOTORS_EN_PIN          (GPIO_PIN_8)
+#define HEAD_MOTORS_EN_PORT         (GPIOA)
 #define HEAD_FEEDER_STEP_PIN        (GPIO_PIN_12)
 #define HEAD_FEEDER_STEP_PORT       (GPIOD)
-
-#define HEAD_BRAKE_EN_PIN           (GPIO_PIN_8)
-#define HEAD_BRAKE_EN_PORT          (GPIOA)
 #define HEAD_BRAKE_STEP_PIN         (GPIO_PIN_9)
 #define HEAD_BRAKE_STEP_PORT        (GPIOC)
 
@@ -44,14 +41,14 @@ void tension_init() {
     //
     // FEEDER
 
-    // Setup head feeder: PD11 EN
+    // Setup head feeder: PA8 EN
     GPIO_InitTypeDef feeder_en_gpio = {0};
-    feeder_en_gpio.Pin       = HEAD_FEEDER_EN_PIN;
+    feeder_en_gpio.Pin       = HEAD_MOTORS_EN_PIN;
     feeder_en_gpio.Mode      = GPIO_MODE_OUTPUT_PP;
     feeder_en_gpio.Pull      = GPIO_NOPULL;
     feeder_en_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(HEAD_FEEDER_EN_PORT, &feeder_en_gpio);
-    HAL_GPIO_WritePin(HEAD_FEEDER_EN_PORT, HEAD_FEEDER_EN_PIN, GPIO_PIN_SET);
+    HAL_GPIO_Init(HEAD_MOTORS_EN_PORT, &feeder_en_gpio);
+    HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET);
 
     // Setup head feeder: PD12 STEP PWM
     GPIO_InitTypeDef feeder_step_gpio = {0};
@@ -81,15 +78,6 @@ void tension_init() {
 
     //
     // BRAKE
-
-    // Setup head brake: PA8 EN
-    GPIO_InitTypeDef brake_en_gpio = {0};
-    brake_en_gpio.Pin       = HEAD_BRAKE_EN_PIN;
-    brake_en_gpio.Mode      = GPIO_MODE_OUTPUT_PP;
-    brake_en_gpio.Pull      = GPIO_NOPULL;
-    brake_en_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(HEAD_BRAKE_EN_PORT, &brake_en_gpio);
-    HAL_GPIO_WritePin(HEAD_BRAKE_EN_PORT, HEAD_BRAKE_EN_PIN, GPIO_PIN_SET);
 
     // Setup head brake: PC9 STEP PWM
     GPIO_InitTypeDef brake_step_gpio = {0};
@@ -149,10 +137,9 @@ void tension_start() {
 
     update_head_speed();
 
-    HAL_GPIO_WritePin(HEAD_FEEDER_EN_PORT, HEAD_FEEDER_EN_PIN, GPIO_PIN_RESET); // Enable feeder driver
+    // Enable drivers
+    HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_RESET); 
     HAL_TIM_PWM_Start(&g_head_feeder_htim, TIM_CHANNEL_1);
-
-    HAL_GPIO_WritePin(HEAD_BRAKE_EN_PORT, HEAD_BRAKE_EN_PIN, GPIO_PIN_RESET); // Enable brake driver
     HAL_TIM_PWM_Start(&g_head_brake_htim, TIM_CHANNEL_4);
 
     g_is_enabled = true;
@@ -163,10 +150,9 @@ void tension_stop() {
         return;
     }
 
-    HAL_GPIO_WritePin(HEAD_FEEDER_EN_PORT, HEAD_FEEDER_EN_PIN, GPIO_PIN_SET); // Disable feeder driver
+    // Disable drivers
+    // HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET);  // Disable feeder driver
     HAL_TIM_PWM_Stop(&g_head_feeder_htim, TIM_CHANNEL_1);
-
-    HAL_GPIO_WritePin(HEAD_BRAKE_EN_PORT, HEAD_BRAKE_EN_PIN, GPIO_PIN_SET); // Disable brake driver
     HAL_TIM_PWM_Stop(&g_head_brake_htim, TIM_CHANNEL_4);
 
     g_is_enabled = false;

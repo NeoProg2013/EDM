@@ -1,0 +1,1 @@
+Запуск отладчика RTT: & "$env:USERPROFILE\.platformio\packages\tool-jlink\JLinkRTTClient.exe"

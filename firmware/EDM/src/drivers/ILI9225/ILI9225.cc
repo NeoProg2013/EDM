@@ -8,30 +8,16 @@
 // Display configuration
 #define LANDSCAPE                      (0)
 
-// PA2 - LED
-// PA3 - RST
-// PA4 - CS
-// PA5 - SCK  (SPI1)
-// PA6 - RS (register select / data-command)
-// PA7 - MOSI (SPI1)
-
-
 // PA4 - CS
 // PA5 - SCK
 // PA6 - RS (register select / data-command)
 // PA7 - MOSI
 // PC4 - LED
 // PC5 - RST
-
-// RS pin (Register select / data-command pin)
 #define	RS_PORT     (GPIOA)
 #define RS_PIN      (GPIO_PIN_6)
-
-// LED pin
 #define LED_PORT    (GPIOC)
 #define LED_PIN     (GPIO_PIN_4)
-
-// RST pin
 #define RST_PORT    (GPIOC)
 #define RST_PIN     (GPIO_PIN_5)
 

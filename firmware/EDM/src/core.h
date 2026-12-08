@@ -30,8 +30,8 @@ extern uint64_t HAL_GetTickUs();
 // +------+------------------+--------------------+---------------------------------+-----------------------------------+
 // | PA0  | MOSFET_GATE_GND  | GPIO output        | Spark module, gate GND control  | spark.cpp                         |
 // | PA1  | MOSFET_GATE_CTRL | TIM2_CH2           | Spark PWM output, AF1           | spark.cpp                         |
-// | PA2  | USART2_TX        | USART2             | Telemetry TX, AF7               | telemetry.cc, isr.cc,             |
-// | PA3  | USART2_RX        | USART2             | Telemetry RX, AF7               | telemetry.cc, isr.cc,             |
+// | PA2  | PUMP             | TIM5_CH3           | Pump PWM 1 kHz, AF2, active high| periphery.cc                      |
+// | PA3  | RESERVED         | GPIO output        | Future periphery                | -                                 |
 // | PA8  | STEPPERS_EN      | GPIO output        | All steppers driver enable      | tension.cpp, motion_controller.cc |
 // | PA9  | Y_STEP           | GPIO output        | Y axis step                     | motion_controller.cc              |
 // | PA10 | Y_DIR            | GPIO output        | Y axis direction                | motion_controller.cc              |
@@ -59,6 +59,7 @@ extern uint64_t HAL_GetTickUs();
 // - TIM2_CH2: PA1 spark PWM (spark.cpp)
 // - TIM3_CH4: PC9 brake PWM (tension.cpp)
 // - TIM4_CH1: PD12 feeder PWM (tension.cpp)
+// - TIM5_CH3: PA2 pump PWM (periphery.cc)
 // - TIM8 input capture: PC6 feedback (main.cpp)
 //
 // Notes:

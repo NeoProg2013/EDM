@@ -3,6 +3,7 @@
 #include "pulse-generator.h"
 #include "motion_controller.h"
 #include "gui.h"
+#include "periphery.h"
 
 // #define DEBUG_PIN_1                 (PD10)
 // #define DEBUG_PIN_2                 (PD9)
@@ -48,6 +49,7 @@ static void system_clock_init() {
     __HAL_RCC_TIM2_CLK_ENABLE();
     __HAL_RCC_TIM3_CLK_ENABLE();
     __HAL_RCC_TIM4_CLK_ENABLE();
+    __HAL_RCC_TIM5_CLK_ENABLE();
     __HAL_RCC_TIM8_CLK_ENABLE();
     __HAL_RCC_DMA1_CLK_ENABLE();
     __HAL_RCC_SPI1_CLK_ENABLE();
@@ -68,6 +70,7 @@ int main() {
 
     //
     // Periph
+    periphery_init();
     tension_init();
     tension_start();
     pulse_generator_init();
@@ -81,6 +84,7 @@ int main() {
         // GUI
         gui_input_t gui_input = {
             .erosion_status = g_is_enabled,
+            .pump_status    = periphery_pump_is_on(),
             .motion_state   = !motion_controller.is_busy(),
             .freq_hz        = pulse_generator_get_freq(),
             .tension_g      = tension_get_tension_g(),
@@ -109,6 +113,12 @@ int main() {
             break;
         case gui_output_t::CMD_DEC_T1:
             pulse_generator_set_t1(pulse_generator_get_t1() - 1);
+            break;
+        case gui_output_t::CMD_PUMP_ON:
+            periphery_pump_on();
+            break;
+        case gui_output_t::CMD_PUMP_OFF:
+            periphery_pump_off();
             break;
         }
     

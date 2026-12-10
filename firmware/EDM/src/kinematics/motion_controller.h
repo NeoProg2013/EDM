@@ -5,32 +5,20 @@
 
 
 class motion_controller_t {
-    struct motion_t {
-        enum type_t {
-            ABSOLUTE,
-            RELATIVE,
-        };
-        type_t  type    { };
-        int32_t x       { };
-        int32_t y       { };
-    };
-
-    static constexpr uint32_t QUEUE_SIZE = 64;
-
 private:
+    static constexpr float STEPS_PER_MM = 1.0f;
+
     stepper_driver_t m_x_driver;
     stepper_driver_t m_y_driver;
     axis_t m_x_axis;
     axis_t m_y_axis;
 
-    motion_t m_current_motion       { };
-    motion_t m_queue[QUEUE_SIZE]    { };
-
     bool     m_is_locked            { };
     bool     m_is_busy              { };
-    uint32_t m_queue_head           { };
-    uint32_t m_queue_tail           { };
-    uint32_t m_queue_size           { };
+
+    // Last commanded position (mm), not rounded to steps
+    float    m_target_x_mm          { };
+    float    m_target_y_mm          { };
 
     // Bresenham
     int32_t m_dx                    { };
@@ -54,23 +42,23 @@ public:
     void process();
 
     /// ***************************************************************************
-    /// @brief  Queue new linear motion to target point
-    /// @param  target_x: target X coordinate in steps
-    /// @param  target_y: target Y coordinate in steps
+    /// @brief  Start linear motion to target point. Call only when not busy
+    /// @param  x_mm: target X coordinate in mm
+    /// @param  y_mm: target Y coordinate in mm
     /// ***************************************************************************
-    void move_abs(int32_t target_x, int32_t target_y);
+    void start_move(float x_mm, float y_mm);
 
     /// ***************************************************************************
-    /// @brief  Queue new linear motion offset
-    /// @param  target_x: target X coordinate in steps
-    /// @param  target_y: target Y coordinate in steps
+    /// @brief  Set current position of all axes. Call only when not busy
+    /// @param  x_mm: new X position in mm
+    /// @param  y_mm: new Y position in mm
     /// ***************************************************************************
-    void move_rel(int32_t target_x, int32_t target_y);
+    void set_position(float x_mm, float y_mm);
 
     /// ***************************************************************************
-    /// @brief Check motion queue size
+    /// @brief  Stop active motion at current position
     /// ***************************************************************************
-    bool is_motion_queue_full() const { return m_queue_size == QUEUE_SIZE; }
+    void abort();
 
     /// ***************************************************************************
     /// @brief  Lock / unlock motion progression and prevent issuing new steps
@@ -85,29 +73,34 @@ public:
     /// ***************************************************************************
     bool is_busy() const { return m_is_busy; }
 
-    int32_t get_current_x() const { return m_x_axis.get_position(); }
-    int32_t get_current_y() const { return m_y_axis.get_position(); }
+    /// ***************************************************************************
+    /// @brief  Get last commanded position in mm (base for relative moves)
+    /// ***************************************************************************
+    float get_target_x_mm() const { return m_target_x_mm; }
+    float get_target_y_mm() const { return m_target_y_mm; }
+
+    /// ***************************************************************************
+    /// @brief  Get actual position in mm
+    /// ***************************************************************************
+    float get_x_mm() const { return steps_to_mm(m_x_axis.get_position()); }
+    float get_y_mm() const { return steps_to_mm(m_y_axis.get_position()); }
+
+    /// ***************************************************************************
+    /// @brief  Get actual position in steps
+    /// ***************************************************************************
+    int32_t get_x_steps() const { return m_x_axis.get_position(); }
+    int32_t get_y_steps() const { return m_y_axis.get_position(); }
 
 private:
     /// ***************************************************************************
-    /// @brief  Add one motion command to ring buffer queue
-    /// @param  motion: motion command to enqueue
-    /// @return true if queued successfully
+    /// @brief  Convert mm to steps (rounded to the nearest step)
     /// ***************************************************************************
-    bool enqueue_motion(const motion_t& motion);
+    static int32_t mm_to_steps(float mm) { return static_cast<int32_t>(lroundf(mm * STEPS_PER_MM)); }
 
     /// ***************************************************************************
-    /// @brief  Remove one motion command from ring buffer queue
-    /// @param  motion: output pointer for dequeued motion
-    /// @return true if one motion was dequeued
+    /// @brief  Convert steps to mm
     /// ***************************************************************************
-    bool dequeue_motion(motion_t* motion);
-
-    /// ***************************************************************************
-    /// @brief  Start one queued motion as active motion
-    /// @param  motion: queued motion command
-    /// ***************************************************************************
-    void start_new_motion(const motion_t& motion);
+    static float steps_to_mm(int32_t steps) { return static_cast<float>(steps) / STEPS_PER_MM; }
 };
 
 #endif // _MOTION_CONTROLLER_H_

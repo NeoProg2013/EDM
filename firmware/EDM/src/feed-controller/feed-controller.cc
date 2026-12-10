@@ -158,6 +158,15 @@ void tension_stop() {
     g_is_enabled = false;
 }
 
+/// ***************************************************************************
+/// @brief  Stop wire feeder/brake and disable all stepper drivers. Called from HardFault
+/// ***************************************************************************
+void tension_hardfault_shutdown() {
+    TIM3->CR1 &= ~TIM_CR1_CEN;
+    TIM4->CR1 &= ~TIM_CR1_CEN;
+    HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET); // Shared EN: X, Y, feeder, brake
+}
+
 void tension_process() {
     static int32_t s_tension_acc = 0;
     static int32_t s_tension_acc_n = 0;

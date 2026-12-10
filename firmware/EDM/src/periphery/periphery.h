@@ -3,6 +3,7 @@
 #include "core.h"
 
 void periphery_init();
+void periphery_hardfault_shutdown();
 
 void periphery_pump_on();
 void periphery_pump_off();

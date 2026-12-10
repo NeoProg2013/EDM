@@ -46,6 +46,22 @@ void periphery_init() {
     g_is_pump_on = false;
 }
 
+/// ***************************************************************************
+/// @brief  Force pump pin low and stop timer. Called from HardFault
+/// ***************************************************************************
+void periphery_hardfault_shutdown() {
+    TIM5->CR1 &= ~TIM_CR1_CEN;
+
+    // Pump pin: AF (TIM5_CH3) -> GPIO output low
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin   = PUMP_PIN;
+    gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull  = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(PUMP_PORT, PUMP_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(PUMP_PORT, &gpio);
+}
+
 void periphery_pump_on() {
     __HAL_TIM_SET_COMPARE(&g_pump_htim5, TIM_CHANNEL_3, PUMP_PWM_PULSE_US);
     g_is_pump_on = true;

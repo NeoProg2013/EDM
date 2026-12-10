@@ -1,0 +1,48 @@
+#ifndef COMMANDS_H
+#define COMMANDS_H
+#include "core.h"
+#include <optional>
+#include <variant>
+
+struct cmd_t {
+    enum id_t : uint8_t {
+        CMD_NONE,
+        CMD_EROSION_START,
+        CMD_EROSION_STOP,
+        CMD_PAUSE_TOGGLE,
+        CMD_PUMP_ON,
+        CMD_PUMP_OFF,
+        CMD_T0_ADJUST,
+        CMD_T1_ADJUST,
+        CMD_MOVE,
+        CMD_SET_POSITION,
+        CMD_EMERGENCY_STOP,
+        CMD_PAUSE,
+        CMD_PROGRAM_END,
+    };
+
+    struct adjust_t {
+        int32_t delta { }; // CMD_T0_ADJUST, CMD_T1_ADJUST
+    };
+
+    struct move_t {
+        std::optional<float> x { }; // CMD_MOVE, CMD_SET_POSITION (mm), empty if axis is not present
+        std::optional<float> y { };
+        bool is_relative       { }; // CMD_MOVE only: offset from current position
+    };
+
+    id_t id { CMD_NONE };
+    std::variant<std::monostate, adjust_t, move_t> data { };
+
+    /// ***************************************************************************
+    /// @brief  Get command payload. Wrong payload type is a programmer error
+    /// ***************************************************************************
+    template<typename T>
+    const T& get() const {
+        const T* payload = std::get_if<T>(&data);
+        ASSERT(payload != nullptr);
+        return *payload;
+    }
+};
+
+#endif // COMMANDS_H

@@ -138,6 +138,10 @@ void pulse_generator_init() {
 }
 
 void pulse_generator_start() {
+    if (g_is_enabled) {
+        return;
+    }
+
     //
     // Start feedback
     HAL_TIM_IC_Start(&g_feedback_htim8, TIM_CHANNEL_1);
@@ -156,6 +160,10 @@ void pulse_generator_start() {
 }
 
 void pulse_generator_stop() {
+    if (!g_is_enabled) {
+        return;
+    }
+
     //
     // Stop feedback
     __HAL_TIM_DISABLE_IT(&g_feedback_htim8, TIM_IT_CC2 | TIM_IT_UPDATE);
@@ -170,6 +178,23 @@ void pulse_generator_stop() {
     g_is_erosion_active  = false;
     g_is_spark_active    = false;
     g_is_sc_counter      = 0;
+}
+
+/// ***************************************************************************
+/// @brief  Force MOSFET gate low and stop timers. Called from HardFault
+/// ***************************************************************************
+void pulse_generator_hardfault_shutdown() {
+    TIM2->CR1 &= ~TIM_CR1_CEN;
+    TIM8->CR1 &= ~TIM_CR1_CEN;
+
+    // Gate pin: AF (TIM2_CH2) -> GPIO output low
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin   = MOSFET_GATE_CTRL_PIN;
+    gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull  = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(MOSFET_GATE_CTRL_PORT, MOSFET_GATE_CTRL_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(MOSFET_GATE_CTRL_PORT, &gpio);
 }
 
 void pulse_generator_update() {

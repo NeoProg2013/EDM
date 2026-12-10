@@ -1,6 +1,7 @@
 #include "gui.h"
 #include "ILI9225.h"
 #include "keyboard.h"
+#include <cstdio>
 
 #define MAIN_MENU_ITEM_EDM_STATUS        (0)
 
@@ -21,9 +22,22 @@ static bool g_need_page_init = true;
 
 
 
+/// ***************************************************************************
+/// @brief  Format value in hundredths of mm as "-12.34" without float printf
+/// @param  buffer: output buffer
+/// @param  size: output buffer size
+/// @param  hundredths: value in 0.01 mm
+/// @return buffer
+/// ***************************************************************************
+static const char* format_mm(char* buffer, uint32_t size, int32_t hundredths) {
+    uint32_t abs_hundredths = static_cast<uint32_t>(hundredths < 0 ? -hundredths : hundredths);
+    snprintf(buffer, size, "%s%lu.%02lu", hundredths < 0 ? "-" : "", abs_hundredths / 100, abs_hundredths % 100);
+    return buffer;
+}
+
 static void draw_page_edm_status(const gui_input_t& data) {
     static uint32_t s_call_counter = 0;
-    static char itoa_buffer[12];
+    static char itoa_buffer[16];
     ++s_call_counter;
 
     // Draw static text
@@ -103,10 +117,11 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
 
-        static int32_t s_last_v = data.x + 1;
-        if (s_last_v != data.x) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.x, itoa_buffer, 10), 6);
-            s_last_v = data.x;
+        int32_t x_hundredths = static_cast<int32_t>(lroundf(data.x * 100.0f));
+        static int32_t s_last_v = x_hundredths + 1;
+        if (s_last_v != x_hundredths) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, format_mm(itoa_buffer, std::size(itoa_buffer), x_hundredths), 10);
+            s_last_v = x_hundredths;
         }
         return;
     }
@@ -127,10 +142,11 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
 
-        static int32_t s_last_v = data.y + 1;
-        if (s_last_v != data.y) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.y, itoa_buffer, 10), 6);
-            s_last_v = data.y;
+        int32_t y_hundredths = static_cast<int32_t>(lroundf(data.y * 100.0f));
+        static int32_t s_last_v = y_hundredths + 1;
+        if (s_last_v != y_hundredths) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, format_mm(itoa_buffer, std::size(itoa_buffer), y_hundredths), 10);
+            s_last_v = y_hundredths;
         }
         return;
     }
@@ -305,7 +321,7 @@ gui_output_t gui_process(const gui_input_t& input) {
     if (g_page == ui_page_t::PAGE_EDM_STATUS) {
         if (is_buttons_release) {
             if (keyboard_state.btn_start_stop) {
-                output.cmd = gui_output_t::CMD_TOOGLE_EROSION;
+                output.cmd.id = cmd_t::CMD_PAUSE_TOGGLE;
             } 
             else if (keyboard_state.btn_center) {
                 switch_page(ui_page_t::PAGE_MENU);
@@ -325,13 +341,15 @@ gui_output_t gui_process(const gui_input_t& input) {
             else if (keyboard_state.btn_left || keyboard_state.btn_right) {
                 switch (g_menu_item_idx) {
                 case EDM_PARAMETERS_ITEM_PUMP:
-                    output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_PUMP_OFF : gui_output_t::CMD_PUMP_ON;
+                    output.cmd.id = (keyboard_state.btn_left) ? cmd_t::CMD_PUMP_OFF : cmd_t::CMD_PUMP_ON;
                     break;
                 case EDM_PARAMETERS_ITEM_T0: 
-                    output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_T0 : gui_output_t::CMD_INC_T0;
+                    output.cmd.id   = cmd_t::CMD_T0_ADJUST;
+                    output.cmd.data = cmd_t::adjust_t{ .delta = (keyboard_state.btn_left) ? -10 : +10 };
                     break;
                 case EDM_PARAMETERS_ITEM_T1: 
-                    output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_T1 : gui_output_t::CMD_INC_T1;
+                    output.cmd.id   = cmd_t::CMD_T1_ADJUST;
+                    output.cmd.data = cmd_t::adjust_t{ .delta = (keyboard_state.btn_left) ? -1 : +1 };
                     break;
                 }
             }
@@ -341,10 +359,12 @@ gui_output_t gui_process(const gui_input_t& input) {
         if (keyboard_state.btn_left || keyboard_state.btn_right) {
             switch (g_menu_item_idx) {
             case EDM_PARAMETERS_ITEM_X:
-                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_X : gui_output_t::CMD_INC_X;
+                output.cmd.id   = cmd_t::CMD_MOVE;
+                output.cmd.data = cmd_t::move_t{ .x = (keyboard_state.btn_left) ? -10.0f : +10.0f, .is_relative = true };
                 break;
             case EDM_PARAMETERS_ITEM_Y:
-                output.cmd = (keyboard_state.btn_left) ? gui_output_t::CMD_DEC_Y : gui_output_t::CMD_INC_Y;
+                output.cmd.id   = cmd_t::CMD_MOVE;
+                output.cmd.data = cmd_t::move_t{ .y = (keyboard_state.btn_left) ? -10.0f : +10.0f, .is_relative = true };
                 break;
             }
         }

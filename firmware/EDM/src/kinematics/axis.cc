@@ -34,6 +34,15 @@ void axis_t::set_target(int32_t target) {
 }
 
 /// ***************************************************************************
+/// @brief  Set current and target axis position without motion
+/// @param  position: new position in steps
+/// ***************************************************************************
+void axis_t::set_position(int32_t position) {
+    m_position = position;
+    m_target   = position;
+}
+
+/// ***************************************************************************
 /// @brief  Start one step toward target position if axis is ready
 /// ***************************************************************************
 void axis_t::step() {

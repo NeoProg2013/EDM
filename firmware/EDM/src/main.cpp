@@ -4,6 +4,9 @@
 #include "motion_controller.h"
 #include "gui.h"
 #include "periphery.h"
+#include "commands.h"
+#include "ring-buffer.h"
+#include "reprap.h"
 
 // #define DEBUG_PIN_1                 (PD10)
 // #define DEBUG_PIN_2                 (PD9)
@@ -11,7 +14,10 @@
 // #define DEBUG_PIN_4                 (PD15)
 
 motion_controller_t motion_controller;
-bool g_is_enabled = false;
+
+static ring_buffer_t<cmd_t, 64> g_cmd_queue;
+static bool g_is_queue_motion = false;     // active motion was started from queue
+static bool g_is_paused = false;
 
 
 static void system_clock_init() {
@@ -54,6 +60,7 @@ static void system_clock_init() {
     __HAL_RCC_DMA1_CLK_ENABLE();
     __HAL_RCC_SPI1_CLK_ENABLE();
     __HAL_RCC_SPI2_CLK_ENABLE();
+    __HAL_RCC_USART2_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -61,6 +68,124 @@ static void system_clock_init() {
     __HAL_RCC_GPIOE_CLK_ENABLE();
 }
 
+/// ***************************************************************************
+/// @brief  Start wire tension control and pulse generator
+/// ***************************************************************************
+static void erosion_start() {
+    tension_start();
+    pulse_generator_start();
+}
+
+/// ***************************************************************************
+/// @brief  Stop wire tension control and pulse generator
+/// ***************************************************************************
+static void erosion_stop() {
+    tension_stop();
+    pulse_generator_stop();
+}
+
+/// ***************************************************************************
+/// @brief  Execute one command
+/// @param  cmd: command to execute
+/// @return true if command is done, false if it can't be executed now
+/// ***************************************************************************
+static bool execute_cmd(const cmd_t& cmd) {
+    if (cmd.id == cmd_t::CMD_NONE) {
+        
+    }
+    else if (cmd.id == cmd_t::CMD_EROSION_START) {
+        erosion_start();
+    }
+    else if (cmd.id == cmd_t::CMD_EROSION_STOP) {
+        erosion_stop();
+    }
+    else if (cmd.id == cmd_t::CMD_PAUSE_TOGGLE) {
+        if (g_is_paused) {
+            erosion_start();
+            g_is_paused = false;
+        }
+        else if (pulse_generator_is_active()) {
+            erosion_stop();
+            g_is_paused = true;
+        }
+    }
+    else if (cmd.id == cmd_t::CMD_PUMP_ON) {
+        periphery_pump_on();
+    }
+    else if (cmd.id == cmd_t::CMD_PUMP_OFF) {
+        periphery_pump_off();
+    }
+    else if (cmd.id == cmd_t::CMD_T0_ADJUST) {
+        pulse_generator_set_t0(pulse_generator_get_t0() + cmd.get<cmd_t::adjust_t>().delta);
+    }
+    else if (cmd.id == cmd_t::CMD_T1_ADJUST) {
+        pulse_generator_set_t1(pulse_generator_get_t1() + cmd.get<cmd_t::adjust_t>().delta);
+    }
+    else if (cmd.id == cmd_t::CMD_MOVE) {
+        if (motion_controller.is_busy()) {
+            return false;
+        }
+
+        // Relative offsets are added to the last commanded position (mm), so rounding to steps does not accumulate
+        const cmd_t::move_t& move = cmd.get<cmd_t::move_t>();
+        float x = motion_controller.get_target_x_mm();
+        if (move.x.has_value()) {
+            x = move.is_relative ? x + move.x.value() : move.x.value();
+        }
+        float y = motion_controller.get_target_y_mm();
+        if (move.y.has_value()) {
+            y = move.is_relative ? y + move.y.value() : move.y.value();
+        }
+        motion_controller.start_move(x, y);
+    }
+    else if (cmd.id == cmd_t::CMD_SET_POSITION) {
+        if (motion_controller.is_busy()) {
+            return false;
+        }
+
+        const cmd_t::move_t& move = cmd.get<cmd_t::move_t>();
+        motion_controller.set_position(move.x.value_or(motion_controller.get_target_x_mm()),
+                                       move.y.value_or(motion_controller.get_target_y_mm()));
+    }
+    else if (cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
+        erosion_stop();
+        periphery_pump_off();
+        g_cmd_queue.clear();
+        motion_controller.abort();
+        g_is_paused = false;
+    }
+    else if (cmd.id == cmd_t::CMD_PAUSE) {
+        erosion_stop();
+        g_is_paused = true;
+    }
+    else if (cmd.id == cmd_t::CMD_PROGRAM_END) {
+        erosion_stop();
+        periphery_pump_off();
+    }
+    else { // Unknown command: programmer error
+        ASSERT(false);  
+        return false;
+    }
+
+    return true;
+}
+
+/// ***************************************************************************
+/// @brief  Execute next queued command when motion is done and not paused
+/// ***************************************************************************
+static void process_cmd_queue() {
+    cmd_t cmd;
+    if (!g_cmd_queue.pop(&cmd)) {
+        return;
+    }
+    if (execute_cmd(cmd)) {
+        g_is_queue_motion = true;
+    }
+}
+
+/// ***************************************************************************
+/// @brief  Check whether host program is running (queued commands or motion)
+/// ***************************************************************************
 int main() {
     HAL_Init();
     system_clock_init();
@@ -79,11 +204,34 @@ int main() {
     // Motion core
     motion_controller.init();
 
+    // Host link
+    reprap_init();
+
     while (1) {
+        //
+        // Host link: "ok" is sent only when the command is accepted
+        reprap_input_t reprap_input = {
+            .is_idle = g_cmd_queue.is_empty() && !motion_controller.is_busy(),
+            .x_mm    = motion_controller.get_x_mm(),
+            .y_mm    = motion_controller.get_y_mm(),
+            .x_steps = motion_controller.get_x_steps(),
+            .y_steps = motion_controller.get_y_steps()
+        };
+        cmd_t host_cmd = reprap_process(reprap_input);
+        if (host_cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
+            execute_cmd(host_cmd); // M112 bypasses the queue
+            reprap_ack();
+        }
+        else if (host_cmd.id != cmd_t::CMD_NONE) {
+            if (g_cmd_queue.push(host_cmd)) {
+                reprap_ack();
+            }
+        }
+
         //
         // GUI
         gui_input_t gui_input = {
-            .erosion_status = g_is_enabled,
+            .erosion_status = pulse_generator_is_active(),
             .pump_status    = periphery_pump_is_on(),
             .motion_state   = !motion_controller.is_busy(),
             .tension_g      = tension_get_tension_g(),
@@ -91,69 +239,40 @@ int main() {
             .brake_us       = tension_get_brake_period_us(),
             .t1             = pulse_generator_get_t1(),
             .t0             = pulse_generator_get_t0(),
-            .x              = motion_controller.get_current_x(),
-            .y              = motion_controller.get_current_y()
+            .x              = motion_controller.get_x_mm(),
+            .y              = motion_controller.get_y_mm()
         };
         gui_output_t gui_output = gui_process(gui_input);
 
-        // Update EDM parameters
-        switch (gui_output.cmd) {
-        case gui_output_t::CMD_TOOGLE_EROSION:
-            g_is_enabled = !g_is_enabled;
-            break;
-        case gui_output_t::CMD_INC_T0:
-            pulse_generator_set_t0(pulse_generator_get_t0() + 10);
-            break;
-        case gui_output_t::CMD_DEC_T0:
-            pulse_generator_set_t0(pulse_generator_get_t0() - 10);
-            break;
-        case gui_output_t::CMD_INC_T1:
-            pulse_generator_set_t1(pulse_generator_get_t1() + 1);
-            break;
-        case gui_output_t::CMD_DEC_T1:
-            pulse_generator_set_t1(pulse_generator_get_t1() - 1);
-            break;
-        case gui_output_t::CMD_PUMP_ON:
-            motion_controller.move_rel(-50000, 0);
-            periphery_pump_on();
-            break;
-        case gui_output_t::CMD_PUMP_OFF:
-            periphery_pump_off();
-            break;
-        }
-    
-        // Manual head adjust
-        if (!motion_controller.is_busy()) {
-            switch (gui_output.cmd) {
-            case gui_output_t::CMD_INC_X:
-                motion_controller.move_rel(500, 0);
-                break;
-            case gui_output_t::CMD_DEC_X:
-                motion_controller.move_rel(-500, 0);
-                break;
-            case gui_output_t::CMD_INC_Y:
-                motion_controller.move_rel(0, 500);
-                break;
-            case gui_output_t::CMD_DEC_Y:
-                motion_controller.move_rel(0, -500);
-                break;
+        if (pulse_generator_is_erosion_active()) {
+            // Keyboard: only pause/resume while host program is running
+            if (gui_output.cmd.id == cmd_t::CMD_PAUSE_TOGGLE) {
+                execute_cmd(gui_output.cmd);
             }
+        } else {
+            execute_cmd(gui_output.cmd);
+        }
+
+        //
+        // Command queue
+        if (!g_is_paused && !motion_controller.is_busy()) {
+            process_cmd_queue();
         }
 
         //
         // Erosion control
-        if (!pulse_generator_process()) {
-            g_is_enabled = false; // Shutdown request
+        if (!pulse_generator_process()) { // Short circuit?
+            erosion_stop(); // Generator already stopped, stop tension
+            g_is_paused = true;
         }
-        if (pulse_generator_is_active()) {
-            // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
-            if (pulse_generator_is_erosion_active()) {
-                motion_controller.lock();
-            } else {
-                motion_controller.unlock();
-            }
+        if (g_is_paused) {
+            motion_controller.lock();
+        } else if (pulse_generator_is_erosion_active()) {
+            motion_controller.lock(); // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
+        } else {
+            motion_controller.unlock();
         }
-        
+
         // 
         // Tension control
         tension_process();
@@ -163,22 +282,12 @@ int main() {
         motion_controller.process();
 
         //
-        // Shutdown
-        static bool is_periph_enabled = false;
-        if (g_is_enabled) {
-            if (!is_periph_enabled) {
-                tension_start();
-                pulse_generator_start();
-                motion_controller.unlock(); // Resume motion
-                is_periph_enabled = true;
-            }
-        } else {
-            if (is_periph_enabled) {
-                tension_stop();
-                pulse_generator_stop();
-                motion_controller.lock(); // Pause motion
-                is_periph_enabled = false;
-            }
+        // Host watchdog: erosion is active, but no RX commands to execute
+        static uint32_t s_last_work_time_ms = 0;
+        if (!g_cmd_queue.is_empty() || motion_controller.is_busy() || !pulse_generator_is_active()) {
+            s_last_work_time_ms = HAL_GetTick();
+        } else if (HAL_GetTick() - s_last_work_time_ms > 5000) {
+            erosion_stop();
         }
     }
 }

@@ -27,13 +27,9 @@ void motion_controller_t::process() {
     m_x_axis.process();
     m_y_axis.process();
 
-    // We ready do next motion?
+    // No active motion?
     if (!m_is_busy) {
-        motion_t motion;
-        if (!dequeue_motion(&motion)) {
-            return;
-        }
-        start_new_motion(motion);
+        return;
     }
 
     // Current motion done?
@@ -81,77 +77,18 @@ void motion_controller_t::process() {
 }
 
 /// ***************************************************************************
-/// @brief  Queue new linear motion to target point
-/// @param  x: target X coordinate in steps
-/// @param  y: target Y coordinate in steps
+/// @brief  Start linear motion to target point. Call only when not busy
+/// @param  x_mm: target X coordinate in mm
+/// @param  y_mm: target Y coordinate in mm
 /// ***************************************************************************
-void motion_controller_t::move_abs(int32_t x, int32_t y) {
-    enqueue_motion(motion_t{ .type = motion_t::type_t::ABSOLUTE, .x = x, .y = y });
-}
+void motion_controller_t::start_move(float x_mm, float y_mm) {
+    m_target_x_mm = x_mm;
+    m_target_y_mm = y_mm;
 
-/// ***************************************************************************
-/// @brief  Queue new linear motion offset
-/// @param  x: target X coordinate in steps
-/// @param  y: target Y coordinate in steps
-/// ***************************************************************************
-void motion_controller_t::move_rel(int32_t x, int32_t y) {
-    enqueue_motion(motion_t{ .type = motion_t::type_t::RELATIVE, .x = x, .y = y });
-}
-
-
-
-//
-// private API
-/// ***************************************************************************
-/// @brief  Add one motion command to ring buffer queue
-/// @param  motion: motion command to enqueue
-/// @return true if queued successfully
-/// ***************************************************************************
-bool motion_controller_t::enqueue_motion(const motion_t& motion) {
-    if (m_queue_size >= QUEUE_SIZE) {
-        return false;
-    }
-
-    m_queue[m_queue_tail] = motion;
-    m_queue_tail = (m_queue_tail + 1) % QUEUE_SIZE;
-    m_queue_size++;
-    return true;
-}
-
-/// ***************************************************************************
-/// @brief  Remove one motion command from ring buffer queue
-/// @param  motion: output pointer for dequeued motion
-/// @return true if one motion was dequeued
-/// ***************************************************************************
-bool motion_controller_t::dequeue_motion(motion_t* motion) {
-    if (motion == nullptr) {
-        return false;
-    }
-
-    if (m_queue_size == 0) {
-        return false;
-    }
-
-    *motion = m_queue[m_queue_head];
-    m_queue_head = (m_queue_head + 1) % QUEUE_SIZE;
-    m_queue_size--;
-    return true;
-}
-
-/// ***************************************************************************
-/// @brief  Start one queued motion as active motion
-/// @param  motion: queued motion command
-/// ***************************************************************************
-void motion_controller_t::start_new_motion(const motion_t& motion) {
-    // Set target point
-    if (motion.type == motion_t::ABSOLUTE) {
-        m_x_axis.set_target(motion.x);
-        m_y_axis.set_target(motion.y);
-    } else { // RELATIVE
-        m_x_axis.set_target(m_x_axis.get_position() + motion.x);
-        m_y_axis.set_target(m_y_axis.get_position() + motion.y);
-    }
-    m_current_motion = motion;
+    int32_t x = mm_to_steps(x_mm);
+    int32_t y = mm_to_steps(y_mm);
+    m_x_axis.set_target(x);
+    m_y_axis.set_target(y);
 
     // Motion already done?
     if (m_x_axis.is_target_reached() && m_y_axis.is_target_reached()) {
@@ -159,11 +96,33 @@ void motion_controller_t::start_new_motion(const motion_t& motion) {
     }
 
     // Bresenham's line algorithm
-    int32_t x0 = m_x_axis.get_position();
-    int32_t y0 = m_y_axis.get_position();
-    m_dx = abs(m_x_axis.get_target_position() - x0);
-    m_dy = abs(m_y_axis.get_target_position() - y0);
+    m_dx = abs(x - m_x_axis.get_position());
+    m_dy = abs(y - m_y_axis.get_position());
     m_err = 0;
 
     m_is_busy = true;
 }
+
+/// ***************************************************************************
+/// @brief  Set current position of all axes. Call only when not busy
+/// @param  x_mm: new X position in mm
+/// @param  y_mm: new Y position in mm
+/// ***************************************************************************
+void motion_controller_t::set_position(float x_mm, float y_mm) {
+    m_target_x_mm = x_mm;
+    m_target_y_mm = y_mm;
+    m_x_axis.set_position(mm_to_steps(x_mm));
+    m_y_axis.set_position(mm_to_steps(y_mm));
+}
+
+/// ***************************************************************************
+/// @brief  Stop active motion at current position
+/// ***************************************************************************
+void motion_controller_t::abort() {
+    m_x_axis.set_target(m_x_axis.get_position());
+    m_y_axis.set_target(m_y_axis.get_position());
+    m_target_x_mm = get_x_mm();
+    m_target_y_mm = get_y_mm();
+    m_is_busy = false;
+}
+

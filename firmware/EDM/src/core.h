@@ -1,19 +1,23 @@
-#ifndef _CORE_H_
-#define _CORE_H_
+#ifndef CORE_H
+#define CORE_H
 
 #include "stm32f4xx_hal.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
-#include <expected>
 #include <optional>
 #include <string_view>
 #include <ctype.h>
 #include <cstring>
+#include <cstdarg>
+#include <cstdio>
 #include "SEGGER_RTT.h"
 
 #define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
 #define BUILD_UINT16(msb, lsb)   (((uint16_t)(msb) << 8) | (uint8_t)(lsb))
+
+// Programmer error: trap to HardFault
+#define ASSERT(cond)  do { if (!(cond)) { __builtin_trap(); } } while (0)
 
 extern uint64_t HAL_GetTickUs();
 
@@ -44,6 +48,8 @@ extern uint64_t HAL_GetTickUs();
 // | PC6  | FEEDBACK         | TIM8 input capture | Feedback pulse measurement, AF3 | main.cpp                          |
 // | PC9  | HEAD_BRAKE_STEP  | TIM3_CH4           | Brake PWM output, AF2           | tension.cpp                       |
 // | PD12 | HEAD_FEEDER_STEP | TIM4_CH1           | Feeder PWM output, AF2          | tension.cpp                       |
+// | PD5  | HOST_TX          | USART2_TX          | RepRap host link, AF7, DMA1 S6  | usart2.cc                         |
+// | PD6  | HOST_RX          | USART2_RX          | RepRap host link, AF7, DMA1 S5  | usart2.cc                         |
 // | PB6  | BTN_CENTER       | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
 // | PB7  | BTN_RIGHT        | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
 // | PB8  | BTN_UP           | GPIO input         | Keyboard, pull-up, active low   | keyboard.cc                       |
@@ -68,4 +74,4 @@ extern uint64_t HAL_GetTickUs();
 // - SPI: PA5 / PA6 / PA7
 // - CS: PA4
 
-#endif // _CORE_H_
+#endif // CORE_H

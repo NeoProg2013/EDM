@@ -2,15 +2,6 @@
 #include "usart2.h"
 #include "utils.h"
 
-namespace {
-    struct params_t {
-        std::optional<float> x { };
-        std::optional<float> y { };
-        std::optional<float> f { };
-        std::optional<int32_t> n { };
-    };
-}
-
 // One line in flight: the host (Printrun) sends the next line only after "ok"
 static char     g_line[96]         = {};
 static uint32_t g_line_size        = 0;
@@ -21,11 +12,35 @@ static uint32_t g_reply_size       = 0;
 
 static cmd_t    g_pending_cmd      = {};        // command waiting for the queue
 static bool     g_is_wait_idle     = false;     // M400: "ok" when queue is empty and motion is done
-static bool     g_is_relative      = false;     // G90 / G91
+static bool     g_is_relative_mode = false;     // G90 / G91
 static int32_t  g_last_line        = 0;         // last accepted line number
 
-static void send_reply();
+using cmd_code_t = std::pair<char, uint32_t>;
 
+struct params_t {
+    std::optional<float> x   { };
+    std::optional<float> y   { };
+    std::optional<float> f   { };
+    std::optional<int32_t> n { };
+};
+
+
+
+/// ***************************************************************************
+/// @brief  Send reply buffer if USART2 TX is free
+/// ***************************************************************************
+static void send_reply() {
+    if (g_reply_size == 0) {
+        return;
+    }
+    if (usart2_is_tx_busy()) {
+        return;
+    }
+    if (usart2_write(reinterpret_cast<const uint8_t*>(g_reply), g_reply_size)) {
+        usart2_start_tx();
+        g_reply_size = 0;
+    }
+}
 
 /// ***************************************************************************
 /// @brief  Append formatted text to the reply buffer
@@ -46,22 +61,6 @@ static void reply(const char* format, ...) {
 }
 
 /// ***************************************************************************
-/// @brief  Send reply buffer if USART2 TX is free
-/// ***************************************************************************
-static void send_reply() {
-    if (g_reply_size == 0) {
-        return;
-    }
-    if (usart2_is_tx_busy()) {
-        return;
-    }
-    if (usart2_write(reinterpret_cast<const uint8_t*>(g_reply), g_reply_size)) {
-        usart2_start_tx();
-        g_reply_size = 0;
-    }
-}
-
-/// ***************************************************************************
 /// @brief  Report line error and ask the host to resend the next line
 /// @param  error: error description
 /// ***************************************************************************
@@ -71,10 +70,9 @@ static void request_resend(const char* error) {
 
 /// ***************************************************************************
 /// @brief  Report an unsupported or malformed G-code command
-/// @param  line: command without line number, checksum or comment
 /// ***************************************************************************
-static void reply_unknown(std::string_view line) {
-    reply("echo:Unknown command: \"%.*s\"\nok\n", static_cast<int>(line.size()), line.data());
+static void reply_unknown() {
+    reply("echo:Unknown command\nok\n");
 }
 
 /// ***************************************************************************
@@ -110,136 +108,143 @@ static void set_pending(cmd_t::id_t id) {
 /// @param  params: parsed parameters
 /// @return false on an unexpected, duplicate or malformed parameter
 /// ***************************************************************************
-static bool parse_params(std::string_view tail, std::string_view allowed, params_t& params) {
+static bool parse_params(std::string_view v, params_t& params) {
     while (true) {
-        utils::skip_spaces(tail);
-        if (tail.empty()) {
+        utils::skip_spaces(v);
+        if (v.empty()) {
             return true;
         }
 
-        char word = static_cast<char>(toupper(static_cast<unsigned char>(tail.front())));
-        tail.remove_prefix(1);
-        if (allowed.find(word) == std::string_view::npos) {
-            return false;
-        }
+        // Parse & remove param name
+        char param_name = toupper(v.front());
+        v.remove_prefix(1);
 
-        if (word == 'N') {
-            std::optional<int32_t> value = utils::parse_int32(tail);
-            if (!value.has_value() || params.n.has_value()) {
+        // Parse integer params value
+        if (param_name == 'N') {
+            std::optional<int32_t> value = utils::parse_int32(v);
+            if (!value.has_value()) {
                 return false;
             }
             params.n = value.value();
             continue;
         }
 
-        std::optional<float> value = utils::parse_float(tail);
+        // Parse float params value
+        std::optional<float> value = utils::parse_float(v);
         if (!value.has_value()) {
             return false;
         }
-
-        std::optional<float>* param = nullptr;
-        if (word == 'X') {
-            param = &params.x;
+        if (param_name == 'X') {
+            params.x = value.value();
+        } else if (param_name == 'Y') {
+            params.y = value.value();
+        } else if (param_name == 'F') {
+            params.f = value.value();
         }
-        else if (word == 'Y') {
-            param = &params.y;
-        }
-        else if (word == 'F') {
-            param = &params.f;
-        }
-        else {
-            ASSERT(false);
-            return false;
-        }
-
-        if (param->has_value()) {
-            return false;
-        }
-        *param = value.value();
     }
 }
 
 /// ***************************************************************************
 /// @brief  Validate parameters and handle a G-code command other than M110
-/// @param  letter: command letter
-/// @param  number: command number
-/// @param  tail: remaining line after the command code
+/// @param  code: command letter and number
+/// @param  v: line after the command code
 /// @param  input: machine state
 /// @return false on an unsupported command or invalid parameters
 /// ***************************************************************************
-static bool process_cmd(char letter, uint32_t number, std::string_view tail, const reprap_input_t& input) {
-    utils::skip_spaces(tail);
-    if (letter == 'G' && (number == 0 || number == 1)) {
+static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_t& input) {
+    // G0/G1 [X<mm>] [Y<mm>] [F<feed>] - Move in XY using G90/G91 mode; F is ignored.
+    if (code == cmd_code_t { 'G', 0 } || code == cmd_code_t { 'G', 1 }) {
         params_t params;
-        if (!parse_params(tail, "XYF", params)) {
+        if (!parse_params(v, params)) {
             return false;
         }
-        set_pending(cmd_t::CMD_MOVE, cmd_t::move_t { .x = params.x, .y = params.y, .is_relative = g_is_relative });
+        set_pending(cmd_t::CMD_MOVE, cmd_t::move_t { .x = params.x, .y = params.y, .is_relative = g_is_relative_mode });
+        return true;
     }
-    else if (letter == 'G' && number == 92) {
+    // G92 [X<mm>] [Y<mm>] - Set coordinates without moving; specify at least one axis.
+    else if (code == cmd_code_t { 'G', 92 }) {
         params_t params;
-        if (!parse_params(tail, "XY", params)) {
+        if (!parse_params(v, params)) {
             return false;
         }
         if (!params.x.has_value() && !params.y.has_value()) {
             return false;
         }
         set_pending(cmd_t::CMD_SET_POSITION, cmd_t::move_t { .x = params.x, .y = params.y });
+        return true;
     }
-    else if (!tail.empty()) { // Remaining commands take no parameters
+
+    // Remaining commands take no parameters
+    if (!v.empty()) { 
         return false;
     }
-    else if (letter == 'G' && number == 28) {
+
+    // G28 - Acknowledge the homing request without moving.
+    if (code == cmd_code_t { 'G', 28 }) {
         reply("ok\n");
     }
-    else if (letter == 'G' && number == 90) {
-        g_is_relative = false;
+    // G90 - Interpret subsequent move coordinates as absolute positions.
+    else if (code == cmd_code_t { 'G', 90 }) {
+        g_is_relative_mode = false;
         reply("ok\n");
     }
-    else if (letter == 'G' && number == 91) {
-        g_is_relative = true;
+    // G91 - Interpret subsequent move coordinates as relative offsets.
+    else if (code == cmd_code_t { 'G', 91 }) {
+        g_is_relative_mode = true;
         reply("ok\n");
     }
-    else if (letter == 'M' && number == 0) {
+    // M0 - Stop erosion and pause program execution.
+    else if (code == cmd_code_t { 'M', 0 }) {
         set_pending(cmd_t::CMD_PAUSE);
     }
-    else if (letter == 'M' && (number == 2 || number == 30)) {
+    // M2/M30 - End the program by stopping erosion and turning off the coolant pump.
+    else if (code == cmd_code_t { 'M', 2 } || code == cmd_code_t { 'M', 30 }) {
         set_pending(cmd_t::CMD_PROGRAM_END);
     }
-    else if (letter == 'M' && number == 3) {
+    // M3 - Start the wire feed and pulse generator.
+    else if (code == cmd_code_t { 'M', 3 }) {
         set_pending(cmd_t::CMD_EROSION_START);
     }
-    else if (letter == 'M' && number == 5) {
+    // M5 - Stop the wire feed and pulse generator.
+    else if (code == cmd_code_t { 'M', 5 }) {
         set_pending(cmd_t::CMD_EROSION_STOP);
     }
-    else if (letter == 'M' && (number == 7 || number == 8)) {
+    // M7/M8 - Turn on the coolant pump.
+    else if (code == cmd_code_t { 'M', 7 } || code == cmd_code_t { 'M', 8 }) {
         set_pending(cmd_t::CMD_PUMP_ON);
     }
-    else if (letter == 'M' && number == 9) {
+    // M9 - Turn off the coolant pump.
+    else if (code == cmd_code_t { 'M', 9 }) {
         set_pending(cmd_t::CMD_PUMP_OFF);
     }
-    else if (letter == 'M' && number == 105) {
+    // M105 - Return a dummy temperature reading for host compatibility.
+    else if (code == cmd_code_t { 'M', 105 }) {
         reply("ok T:0.0 /0.0\n");
     }
-    else if (letter == 'M' && number == 112) {
+    // M112 - Abort motion, clear the queue, stop erosion, and turn off the coolant pump.
+    else if (code == cmd_code_t { 'M', 112 }) {
         set_pending(cmd_t::CMD_EMERGENCY_STOP);
     }
-    else if (letter == 'M' && number == 114) {
+    // M114 - Report the actual XY position in millimeters and in steps.
+    else if (code == cmd_code_t { 'M', 114 }) {
         char x_text[16];
         char y_text[16];
         format_mm(x_text, std::size(x_text), input.x_mm);
         format_mm(y_text, std::size(y_text), input.y_mm);
         reply("X:%s Y:%s Z:0.00 E:0.00 Count X:%ld Y:%ld Z:0\nok\n", x_text, y_text, input.x_steps, input.y_steps);
     }
-    else if (letter == 'M' && number == 115) {
+    // M115 - Report firmware and protocol information.
+    else if (code == cmd_code_t { 'M', 115 }) {
         reply("FIRMWARE_NAME:EDM PROTOCOL_VERSION:1.0 MACHINE_TYPE:WireEDM EXTRUDER_COUNT:0\nok\n");
     }
-    else if (letter == 'M' && number == 400) {
+    // M400 - Acknowledge once the command queue is empty and motion has stopped.
+    else if (code == cmd_code_t { 'M', 400 }) {
         g_is_wait_idle = true;
     }
     else {
         return false;
     }
+    
     return true;
 }
 
@@ -249,28 +254,39 @@ static bool process_cmd(char letter, uint32_t number, std::string_view tail, con
 /// @param  input: machine state
 /// ***************************************************************************
 static void process_line(std::string_view line, const reprap_input_t& input) {
-    // Remove comments
-    if (line.find(';') != std::string_view::npos) {
-        line = line.substr(0, line.find(';'));
-    }
     utils::skip_spaces(line);
 
-    // "N<number> <command>*<checksum>"
-    std::optional<int32_t> line_number { };
-    if (!line.empty() && toupper(line.front()) == 'N') {
+    // Skip comments only
+    if (line.starts_with(';')) {
+        reply("ok\n");
+        return;
+    }
+
+    // Erase commeent from line
+    line = line.substr(0, line.find(';'));
+
+    // Line formats: "<command>" or "N<number> <command>*<checksum>"
+    const char prefix = line.empty() ? '\0' : toupper(line.front());
+    if (prefix != 'N' && line.contains('*')) {
+        request_resend("No Line Number with checksum");
+        return;
+    } 
+    else if (prefix == 'N' && !line.contains('*')) {
+        request_resend("No Checksum with line number");
+        return;
+    }
+
+    std::optional<int32_t> line_number;
+    if (prefix == 'N') {
         // Parse line number
-        std::string_view tail = line.substr(1);
+        std::string_view tail = line.substr(1); // Skip 'N'
         if (line_number = utils::parse_int32(tail); !line_number.has_value()) {
             request_resend("Line number format");
             return;
         }
-        if (line.find('*') == std::string_view::npos) {
-            request_resend("No Checksum with line number");
-            return;
-        }
 
         // Calc checksum
-        uint32_t checksum_pos = static_cast<uint32_t>(line.find('*'));
+        uint32_t checksum_pos = line.find('*');
         uint8_t checksum = 0;
         for (uint32_t i = 0; i < checksum_pos; ++i) {
             checksum ^= static_cast<uint8_t>(line[i]);
@@ -284,39 +300,42 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
             return;
         }
 
-        // Cut gcode command
-        uint32_t command_pos = static_cast<uint32_t>(tail.data() - line.data());
+        // Cut gcode command: line = <command>
+        uint32_t command_pos = tail.data() - line.data();
         line = line.substr(command_pos, checksum_pos - command_pos);
     }
-    else if (line.find('*') != std::string_view::npos) {
-        request_resend("No Line Number with checksum");
+
+    utils::skip_spaces(line);
+    if (line.empty()) {
+        reply_unknown();
         return;
     }
 
-    // Read the command code first to recognize M110, which bypasses sequence checking.
-    std::string_view tail = line;
-    utils::skip_spaces(tail);
-    char letter = '\0';
-    std::optional<uint32_t> number;
-    if (!tail.empty()) {
-        letter = static_cast<char>(toupper(static_cast<unsigned char>(tail.front())));
-        tail.remove_prefix(1);
-        number = utils::parse_uint32(tail);
+    // Parse the command code. Split cmd prefix and code, because G1X10Y5 or G01 is valid commands
+    cmd_code_t code = {};
+    std::string_view number_text = line.substr(1);
+    if (std::optional<uint32_t> parsed = utils::parse_uint32(number_text); parsed.has_value()) {
+        code = cmd_code_t{ toupper(line.front()), parsed.value() };
+        line = number_text;
     }
 
-    // M110: set line number (from N parameter or from line prefix)
-    if (letter == 'M' && number.value_or(0) == 110) {
+    // M110 [N<number>] - Set the last line number from the parameter, line prefix, or 0.
+    if (code == cmd_code_t{ 'M', 110 }) {
         params_t params;
-        if (!parse_params(tail, "N", params)) {
-            reply_unknown(line);
+        if (!parse_params(line, params)) {
+            reply_unknown();
             return;
         }
+
+        // Set new line number
         g_last_line = params.n.value_or(line_number.value_or(0));
+
         reply("ok\n");
         return;
     }
 
-    // Accept an in-sequence line even if the command itself is invalid.
+    // Accept an in-sequence line even if the command itself is invalid
+    // Line number is not mandatory
     if (line_number.has_value()) {
         if (line_number.value() != g_last_line + 1) {
             request_resend("Line Number is not Last Line Number+1");
@@ -325,12 +344,12 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
         g_last_line = line_number.value();
     }
 
-    if (number.has_value()) {
-        if (process_cmd(letter, number.value(), tail, input)) {
-            return;
-        }
+    // Process parsed command
+    utils::skip_spaces(line);
+    if (!process_cmd(code, line, input)) {
+        reply_unknown();
+        return;
     }
-    reply_unknown(line);
 }
 
 
@@ -340,7 +359,6 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
 /// ***************************************************************************
 void reprap_init() {
     usart2_init();
-    
     reply("start\n");
 }
 

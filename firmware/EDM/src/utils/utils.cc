@@ -124,7 +124,7 @@ std::optional<float> utils::parse_float(std::string_view& line) {
 /// @param  line: remaining input line to trim in place
 /// ***************************************************************************
 void utils::skip_spaces(std::string_view& line) {
-    while (!line.empty() && isspace(line.front()) != 0) {
+    while (!line.empty() && isspace(line.front())) {
         line.remove_prefix(1);
     }
 }

@@ -115,7 +115,7 @@ The keyboard row follows `src/gui/keyboard.cc`; the comment in `core.h` lists a 
 - Queued (`ok` only after `g_cmd_queue.push()` succeeds, via `reprap_ack()`): `G0/G1` → `CMD_MOVE` (relative per G90/G91 at parse time, `F` ignored, no axes = no-op), `G92` → `CMD_SET_POSITION`, `M0` → `CMD_PAUSE`, `M2/M30` → `CMD_PROGRAM_END`, `M3/M5` → erosion start/stop, `M7/M8/M9` → pump. A full queue (e.g. while paused) withholds `ok`, which stalls the host.
 - Local replies: `G28` and `G90/G91` → `ok`; `M105` → `ok T:0.0 /0.0`; `M114` → `X:.. Y:.. Z:0.00 E:0.00 Count X:<steps> Y:<steps> Z:0` + `ok` (actual position); `M115` → firmware info + `ok`; `M400` → `ok` once the queue is empty and motion is idle.
 - `M112` → `CMD_EMERGENCY_STOP` executed immediately in `main()`. It cannot overtake a command whose `ok` is withheld, because the host waits for that `ok` first.
-- Parse errors reply `echo:Unknown command: "<line>"` + `ok`. Empty lines are ignored without a reply. `start` is sent once at init.
+- Parse errors reply `echo:Unknown command` + `ok`. Comment-only lines receive `ok`; empty lines are ignored without a reply. `start` is sent once at init.
 - Parameters: `G0/G1` accept optional `X`, `Y`, `F`; `G92` requires `X` or `Y`; `M110` accepts an optional signed `N`. The other commands take no parameters. Unknown or duplicate words are rejected. `parse_int32`, `parse_uint32`, `parse_float` and `skip_spaces` are in `src/utils/utils.*`.
 - mm values are formatted from integer hundredths (no float `printf`).
 

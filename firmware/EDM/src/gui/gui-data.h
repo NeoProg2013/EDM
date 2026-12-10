@@ -6,7 +6,6 @@ struct gui_input_t {
     bool erosion_status     { };
     bool pump_status        { };
     bool motion_state       { };
-    uint16_t freq_hz        { };
     uint16_t arc_counter    { };
     uint16_t tension_g      { };
     uint16_t feeder_us      { };

@@ -74,8 +74,8 @@ void motion_controller_t::process() {
             m_err += m_dx;
         }
         if (m_err >= m_dy && !m_x_axis.is_target_reached()) {
-            m_err -= m_dy;
             m_x_axis.step();
+            m_err -= m_dy;
         }
     }
 }

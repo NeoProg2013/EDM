@@ -86,7 +86,6 @@ int main() {
             .erosion_status = g_is_enabled,
             .pump_status    = periphery_pump_is_on(),
             .motion_state   = !motion_controller.is_busy(),
-            .freq_hz        = pulse_generator_get_freq(),
             .tension_g      = tension_get_tension_g(),
             .feeder_us      = tension_get_feeder_period_us(),
             .brake_us       = tension_get_brake_period_us(),
@@ -115,6 +114,7 @@ int main() {
             pulse_generator_set_t1(pulse_generator_get_t1() - 1);
             break;
         case gui_output_t::CMD_PUMP_ON:
+            motion_controller.move_rel(-50000, 0);
             periphery_pump_on();
             break;
         case gui_output_t::CMD_PUMP_OFF:
@@ -143,10 +143,10 @@ int main() {
         //
         // Erosion control
         if (!pulse_generator_process()) {
-            g_is_enabled = false;
+            g_is_enabled = false; // Shutdown request
         }
-
         if (pulse_generator_is_active()) {
+            // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
             if (pulse_generator_is_erosion_active()) {
                 motion_controller.lock();
             } else {

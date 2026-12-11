@@ -17,6 +17,11 @@ struct reprap_input_t {
 void reprap_init();
 
 /// ***************************************************************************
+/// @brief  Return whether the host link is halted
+/// ***************************************************************************
+bool reprap_is_halted();
+
+/// ***************************************************************************
 /// @brief  Process host link: send replies, receive and handle one line
 /// @param  input: machine state for M114/M400
 /// @return command waiting for the queue (CMD_NONE if nothing). The same

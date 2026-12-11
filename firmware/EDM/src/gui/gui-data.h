@@ -4,7 +4,14 @@
 #include "commands.h"
 
 struct gui_input_t {
-    bool erosion_status     { };
+    enum state_t : uint8_t {
+        STATE_IDLE,
+        STATE_RUN,
+        STATE_PAUSE,
+        STATE_HALTED,
+    };
+
+    state_t state           { STATE_IDLE };
     bool pump_status        { };
     bool motion_state       { };
     uint16_t arc_counter    { };

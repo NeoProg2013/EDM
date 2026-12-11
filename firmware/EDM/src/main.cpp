@@ -127,7 +127,7 @@ static bool execute_cmd(const cmd_t& cmd) {
         }
 
         // Relative offsets are added to the last commanded position (mm), so rounding to steps does not accumulate
-        const cmd_t::move_t& move = cmd.get<cmd_t::move_t>();
+        const cmd_t::xy_t& move = cmd.get<cmd_t::xy_t>();
         float x = motion_controller.get_target_x_mm();
         if (move.x.has_value()) {
             x = move.is_relative ? x + move.x.value() : move.x.value();
@@ -143,7 +143,7 @@ static bool execute_cmd(const cmd_t& cmd) {
             return false;
         }
 
-        const cmd_t::move_t& move = cmd.get<cmd_t::move_t>();
+        const cmd_t::xy_t& move = cmd.get<cmd_t::xy_t>();
         motion_controller.set_position(move.x.value_or(motion_controller.get_target_x_mm()),
                                        move.y.value_or(motion_controller.get_target_y_mm()));
     }
@@ -184,6 +184,22 @@ static void process_cmd_queue() {
 }
 
 /// ***************************************************************************
+/// @brief  Get the machine state displayed on the status page
+/// ***************************************************************************
+static gui_input_t::state_t get_state() {
+    if (reprap_is_halted()) {
+        return gui_input_t::STATE_HALTED;
+    }
+    else if (g_is_paused) {
+        return gui_input_t::STATE_PAUSE;
+    }
+    else if (pulse_generator_is_active()) {
+        return gui_input_t::STATE_RUN;
+    }
+    return gui_input_t::STATE_IDLE;
+}
+
+/// ***************************************************************************
 /// @brief  Check whether host program is running (queued commands or motion)
 /// ***************************************************************************
 int main() {
@@ -197,7 +213,6 @@ int main() {
     // Periph
     periphery_init();
     tension_init();
-    tension_start();
     pulse_generator_init();
     gui_init();
 
@@ -218,20 +233,22 @@ int main() {
             .y_steps = motion_controller.get_y_steps()
         };
         cmd_t host_cmd = reprap_process(reprap_input);
-        if (host_cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
-            execute_cmd(host_cmd); // M112 bypasses the queue
-            reprap_ack();
-        }
-        else if (host_cmd.id != cmd_t::CMD_NONE) {
-            if (g_cmd_queue.push(host_cmd)) {
+
+        if (host_cmd.id != cmd_t::CMD_NONE) {
+            if (host_cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
+                execute_cmd(host_cmd); // Host halt bypasses the queue
                 reprap_ack();
+            } else {
+                if (g_cmd_queue.push(host_cmd)) {
+                    reprap_ack();
+                }
             }
         }
 
         //
         // GUI
         gui_input_t gui_input = {
-            .erosion_status = pulse_generator_is_active(),
+            .state          = get_state(),
             .pump_status    = periphery_pump_is_on(),
             .motion_state   = !motion_controller.is_busy(),
             .tension_g      = tension_get_tension_g(),
@@ -265,10 +282,8 @@ int main() {
             erosion_stop(); // Generator already stopped, stop tension
             g_is_paused = true;
         }
-        if (g_is_paused) {
-            motion_controller.lock();
-        } else if (pulse_generator_is_erosion_active()) {
-            motion_controller.lock(); // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
+        if (g_is_paused || pulse_generator_is_erosion_active()) {
+            motion_controller.lock(); // Wait until the machine finishes cutting the current segment before proceeding to the next step
         } else {
             motion_controller.unlock();
         }

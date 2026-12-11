@@ -12,6 +12,7 @@ static uint32_t g_reply_size       = 0;
 
 static cmd_t    g_pending_cmd      = {};        // command waiting for the queue
 static bool     g_is_wait_idle     = false;     // M400: "ok" when queue is empty and motion is done
+static bool     g_is_halted        = false;     // M112 or invalid command; cleared by M999
 static bool     g_is_relative_mode = false;     // G90 / G91
 static int32_t  g_last_line        = 0;         // last accepted line number
 
@@ -69,13 +70,6 @@ static void request_resend(const char* error) {
 }
 
 /// ***************************************************************************
-/// @brief  Report an unsupported or malformed G-code command
-/// ***************************************************************************
-static void reply_unknown() {
-    reply("echo:Unknown command\nok\n");
-}
-
-/// ***************************************************************************
 /// @brief  Format value in mm with 2 decimals without float printf
 /// @param  buffer: output buffer
 /// @param  size: output buffer size
@@ -92,7 +86,7 @@ static void format_mm(char* buffer, uint32_t size, float mm) {
 /// @param  id: command id
 /// @param  data: command payload
 /// ***************************************************************************
-static void set_pending(cmd_t::id_t id, const cmd_t::move_t& data) {
+static void set_pending(cmd_t::id_t id, const cmd_t::xy_t& data) {
     g_pending_cmd.id   = id;
     g_pending_cmd.data = data;
 }
@@ -102,11 +96,21 @@ static void set_pending(cmd_t::id_t id) {
 }
 
 /// ***************************************************************************
-/// @brief  Parse allowed G-code parameters
-/// @param  tail: remaining line after the command code
-/// @param  allowed: allowed parameter letters
+/// @brief  Latch a host halt and return an emergency stop to the main loop
+/// @param  reason: error description; reprap_ack() sends ok after the stop
+/// ***************************************************************************
+static void halt(const char* reason) {
+    g_is_halted = true;
+    set_pending(cmd_t::CMD_EMERGENCY_STOP);
+    reply("Error:%s. Machine halted. Send M999\n", reason);
+}
+
+/// ***************************************************************************
+/// @brief  Parse numeric G-code words; ignore unrecognized letters and use the
+///         last value for repeated parameters
+/// @param  v: remaining line after the command code
 /// @param  params: parsed parameters
-/// @return false on an unexpected, duplicate or malformed parameter
+/// @return false if a word has no valid numeric value
 /// ***************************************************************************
 static bool parse_params(std::string_view v, params_t& params) {
     while (true) {
@@ -145,21 +149,31 @@ static bool parse_params(std::string_view v, params_t& params) {
 }
 
 /// ***************************************************************************
-/// @brief  Validate parameters and handle a G-code command other than M110
+/// @brief  Dispatch a G-code command other than M110; parse parameters only for XY commands
 /// @param  code: command letter and number
 /// @param  v: line after the command code
 /// @param  input: machine state
 /// @return false on an unsupported command or invalid parameters
 /// ***************************************************************************
 static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_t& input) {
+    if (g_is_halted) {
+        if (code != cmd_code_t { 'M', 999 } && // Clear the host halt without restarting the stopped program.
+            code != cmd_code_t { 'M', 105 } && // Return a dummy temperature reading for host compatibility.
+            code != cmd_code_t { 'M', 114 } && // Report the actual XY position in millimeters and in steps.
+            code != cmd_code_t { 'M', 115 }) { // Report firmware and protocol information.
+
+            reply("Error:halted. Send M999\nok\n");
+            return true;
+        }
+    }
+
     // G0/G1 [X<mm>] [Y<mm>] [F<feed>] - Move in XY using G90/G91 mode; F is ignored.
     if (code == cmd_code_t { 'G', 0 } || code == cmd_code_t { 'G', 1 }) {
         params_t params;
         if (!parse_params(v, params)) {
             return false;
         }
-        set_pending(cmd_t::CMD_MOVE, cmd_t::move_t { .x = params.x, .y = params.y, .is_relative = g_is_relative_mode });
-        return true;
+        set_pending(cmd_t::CMD_MOVE, cmd_t::xy_t { .x = params.x, .y = params.y, .is_relative = g_is_relative_mode });
     }
     // G92 [X<mm>] [Y<mm>] - Set coordinates without moving; specify at least one axis.
     else if (code == cmd_code_t { 'G', 92 }) {
@@ -170,17 +184,30 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
         if (!params.x.has_value() && !params.y.has_value()) {
             return false;
         }
-        set_pending(cmd_t::CMD_SET_POSITION, cmd_t::move_t { .x = params.x, .y = params.y });
-        return true;
+        set_pending(cmd_t::CMD_SET_POSITION, cmd_t::xy_t { .x = params.x, .y = params.y });
     }
-
-    // Remaining commands take no parameters
-    if (!v.empty()) { 
-        return false;
-    }
-
     // G28 - Acknowledge the homing request without moving.
-    if (code == cmd_code_t { 'G', 28 }) {
+    else if (code == cmd_code_t { 'G', 28 }) {
+        reply("ok\n");
+    }
+    // G21 - Use millimeters for coordinates (the only supported unit).
+    else if (code == cmd_code_t { 'G', 21 }) {
+        reply("ok\n");
+    }
+    // M18/M84 - Disable stepper motors. Acknowledged without changing the shared driver enable.
+    else if (code == cmd_code_t { 'M', 18 } || code == cmd_code_t { 'M', 84 }) {
+        reply("ok\n");
+    }
+    // M106 - Turn on the fan. Acknowledged without changing any output.
+    else if (code == cmd_code_t { 'M', 106 }) {
+        reply("ok\n");
+    }
+    // M107 - Turn off the fan. Acknowledged without changing any output.
+    else if (code == cmd_code_t { 'M', 107 }) {
+        reply("ok\n");
+    }
+    // M117 - Show a message on the display. The message is currently ignored.
+    else if (code == cmd_code_t { 'M', 117 }) {
         reply("ok\n");
     }
     // G90 - Interpret subsequent move coordinates as absolute positions.
@@ -223,7 +250,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // M112 - Abort motion, clear the queue, stop erosion, and turn off the coolant pump.
     else if (code == cmd_code_t { 'M', 112 }) {
-        set_pending(cmd_t::CMD_EMERGENCY_STOP);
+        halt("Emergency stop (M112)");
     }
     // M114 - Report the actual XY position in millimeters and in steps.
     else if (code == cmd_code_t { 'M', 114 }) {
@@ -241,6 +268,11 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     else if (code == cmd_code_t { 'M', 400 }) {
         g_is_wait_idle = true;
     }
+    // M999 - Clear the host halt without restarting the stopped program.
+    else if (code == cmd_code_t { 'M', 999 }) {
+        g_is_halted = false;
+        reply("ok\n");
+    }
     else {
         return false;
     }
@@ -256,8 +288,8 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
 static void process_line(std::string_view line, const reprap_input_t& input) {
     utils::skip_spaces(line);
 
-    // Skip comments only
-    if (line.starts_with(';')) {
+    // Acknowledge whitespace-only and comment-only lines.
+    if (line.empty() || line.starts_with(';')) {
         reply("ok\n");
         return;
     }
@@ -306,31 +338,26 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
     }
 
     utils::skip_spaces(line);
-    if (line.empty()) {
-        reply_unknown();
-        return;
-    }
-
     // Parse the command code. Split cmd prefix and code, because G1X10Y5 or G01 is valid commands
     cmd_code_t code = {};
-    std::string_view number_text = line.substr(1);
-    if (std::optional<uint32_t> parsed = utils::parse_uint32(number_text); parsed.has_value()) {
-        code = cmd_code_t{ toupper(line.front()), parsed.value() };
-        line = number_text;
+    if (!line.empty()) {
+        std::string_view number_text = line.substr(1);
+        if (std::optional<uint32_t> parsed = utils::parse_uint32(number_text); parsed.has_value()) {
+            code = cmd_code_t{ toupper(line.front()), parsed.value() };
+            line = number_text;
+        }
     }
 
     // M110 [N<number>] - Set the last line number from the parameter, line prefix, or 0.
     if (code == cmd_code_t{ 'M', 110 }) {
         params_t params;
-        if (!parse_params(line, params)) {
-            reply_unknown();
+        if (parse_params(line, params)) {
+            g_last_line = params.n.value_or(line_number.value_or(0));
+            reply("ok\n");
             return;
         }
 
-        // Set new line number
-        g_last_line = params.n.value_or(line_number.value_or(0));
-
-        reply("ok\n");
+        halt("Invalid M110 parameters");
         return;
     }
 
@@ -347,7 +374,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
     // Process parsed command
     utils::skip_spaces(line);
     if (!process_cmd(code, line, input)) {
-        reply_unknown();
+        halt("Unknown or malformed command");
         return;
     }
 }
@@ -360,6 +387,13 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
 void reprap_init() {
     usart2_init();
     reply("start\n");
+}
+
+/// ***************************************************************************
+/// @brief  Return whether the host link is halted
+/// ***************************************************************************
+bool reprap_is_halted() {
+    return g_is_halted;
 }
 
 /// ***************************************************************************

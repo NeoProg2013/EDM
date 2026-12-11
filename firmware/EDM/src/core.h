@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdarg>
 #include <cstdio>
+#include <variant>
 #include "SEGGER_RTT.h"
 
 #define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))

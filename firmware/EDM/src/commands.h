@@ -1,8 +1,6 @@
 #ifndef COMMANDS_H
 #define COMMANDS_H
 #include "core.h"
-#include <optional>
-#include <variant>
 
 struct cmd_t {
     enum id_t : uint8_t {
@@ -25,14 +23,14 @@ struct cmd_t {
         int32_t delta { }; // CMD_T0_ADJUST, CMD_T1_ADJUST
     };
 
-    struct move_t {
+    struct xy_t {
         std::optional<float> x { }; // CMD_MOVE, CMD_SET_POSITION (mm), empty if axis is not present
-        std::optional<float> y { };
+        std::optional<float> y { }; // CMD_MOVE, CMD_SET_POSITION (mm), empty if axis is not present
         bool is_relative       { }; // CMD_MOVE only: offset from current position
     };
 
-    id_t id { CMD_NONE };
-    std::variant<std::monostate, adjust_t, move_t> data { };
+    id_t id                    { };
+    std::variant<std::monostate, adjust_t, xy_t> data;
 
     /// ***************************************************************************
     /// @brief  Get command payload. Wrong payload type is a programmer error

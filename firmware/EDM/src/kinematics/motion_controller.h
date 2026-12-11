@@ -5,25 +5,25 @@
 
 
 class motion_controller_t {
-private:
-    static constexpr float STEPS_PER_MM = 1.0f;
+protected:
+    static constexpr float STEPS_PER_MM = 3200.0f;
 
     stepper_driver_t m_x_driver;
     stepper_driver_t m_y_driver;
     axis_t m_x_axis;
     axis_t m_y_axis;
 
-    bool     m_is_locked            { };
-    bool     m_is_busy              { };
+    bool m_is_locked        { };
+    bool m_is_busy          { };
 
     // Last commanded position (mm), not rounded to steps
-    float    m_target_x_mm          { };
-    float    m_target_y_mm          { };
+    float m_target_x_mm     { };
+    float m_target_y_mm     { };
 
     // Bresenham
-    int32_t m_dx                    { };
-    int32_t m_dy                    { };
-    int32_t m_err                   { };
+    int32_t m_dx            { };
+    int32_t m_dy            { };
+    int32_t m_err           { };
 
 public:
     /// ***************************************************************************
@@ -91,11 +91,11 @@ public:
     int32_t get_x_steps() const { return m_x_axis.get_position(); }
     int32_t get_y_steps() const { return m_y_axis.get_position(); }
 
-private:
+protected:
     /// ***************************************************************************
     /// @brief  Convert mm to steps (rounded to the nearest step)
     /// ***************************************************************************
-    static int32_t mm_to_steps(float mm) { return static_cast<int32_t>(lroundf(mm * STEPS_PER_MM)); }
+    static int32_t mm_to_steps(float mm) { return lroundf(mm * STEPS_PER_MM); }
 
     /// ***************************************************************************
     /// @brief  Convert steps to mm

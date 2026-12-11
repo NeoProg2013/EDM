@@ -252,12 +252,10 @@ int main() {
             .pump_status    = periphery_pump_is_on(),
             .motion_state   = !motion_controller.is_busy(),
             .tension_g      = tension_get_tension_g(),
-            .feeder_us      = tension_get_feeder_period_us(),
-            .brake_us       = tension_get_brake_period_us(),
             .t1             = pulse_generator_get_t1(),
             .t0             = pulse_generator_get_t0(),
-            .x              = motion_controller.get_x_mm(),
-            .y              = motion_controller.get_y_mm()
+            .x              = static_cast<int16_t>(lroundf(motion_controller.get_x_mm())),
+            .y              = static_cast<int16_t>(lroundf(motion_controller.get_y_mm()))
         };
         gui_output_t gui_output = gui_process(gui_input);
 
@@ -282,12 +280,7 @@ int main() {
             erosion_stop(); // Generator already stopped, stop tension
             g_is_paused = true;
         }
-        if (g_is_paused || pulse_generator_is_erosion_active()) {
-            motion_controller.lock(); // Wait until the machine finishes cutting the current segment before proceeding to the next step
-        } else {
-            motion_controller.unlock();
-        }
-
+        
         // 
         // Tension control
         tension_process();
@@ -295,6 +288,13 @@ int main() {
         //
         // Motion core
         motion_controller.process();
+
+        // Wait until the machine finishes cutting the current segment before proceeding to the next step
+        if (g_is_paused || pulse_generator_is_erosion_active()) {
+            motion_controller.lock(); 
+        } else {
+            motion_controller.unlock();
+        }
 
         //
         // Host watchdog: erosion is active, but no RX commands to execute

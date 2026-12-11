@@ -16,12 +16,10 @@ struct gui_input_t {
     bool motion_state       { };
     uint16_t arc_counter    { };
     uint16_t tension_g      { };
-    uint16_t feeder_us      { };
-    uint16_t brake_us       { };
     uint16_t t1             { };
     uint16_t t0             { };
-    float x                 { };    // mm
-    float y                 { };    // mm
+     int16_t x              { }; // mm
+     int16_t y              { }; // mm
 };
 
 struct gui_output_t {

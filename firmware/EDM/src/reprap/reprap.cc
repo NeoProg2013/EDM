@@ -338,6 +338,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
     }
 
     utils::skip_spaces(line);
+    
     // Parse the command code. Split cmd prefix and code, because G1X10Y5 or G01 is valid commands
     cmd_code_t code = {};
     if (!line.empty()) {

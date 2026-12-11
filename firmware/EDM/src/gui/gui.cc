@@ -1,7 +1,6 @@
 #include "gui.h"
 #include "ILI9225.h"
 #include "keyboard.h"
-#include <cstdio>
 
 #define MAIN_MENU_ITEM_EDM_STATUS        (0)
 
@@ -21,19 +20,6 @@ static int8_t g_menu_item_idx = 0;
 static bool g_need_page_init = true;
 
 
-
-/// ***************************************************************************
-/// @brief  Format value in hundredths of mm as "-12.34" without float printf
-/// @param  buffer: output buffer
-/// @param  size: output buffer size
-/// @param  hundredths: value in 0.01 mm
-/// @return buffer
-/// ***************************************************************************
-static const char* format_mm(char* buffer, uint32_t size, int32_t hundredths) {
-    uint32_t abs_hundredths = static_cast<uint32_t>(hundredths < 0 ? -hundredths : hundredths);
-    snprintf(buffer, size, "%s%lu.%02lu", hundredths < 0 ? "-" : "", abs_hundredths / 100, abs_hundredths % 100);
-    return buffer;
-}
 
 static void draw_page_edm_status(const gui_input_t& data) {
     static uint32_t s_call_counter = 0;
@@ -57,8 +43,6 @@ static void draw_page_edm_status(const gui_input_t& data) {
         y += 13;
         ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "   Arc cnt:"); y += 13;
         ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Tens. (g):"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Feed (us):"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "Brake (us):"); y += 13;
 
         g_menu_item_idx = EDM_PARAMETERS_ITEM_PUMP;
     }
@@ -123,11 +107,10 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
 
-        int32_t x_hundredths = static_cast<int32_t>(lroundf(data.x * 100.0f));
-        static int32_t s_last_v = x_hundredths + 1;
-        if (g_need_page_init || s_last_v != x_hundredths) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, format_mm(itoa_buffer, std::size(itoa_buffer), x_hundredths), 10);
-            s_last_v = x_hundredths;
+        static int32_t s_last_v = 0;
+        if (g_need_page_init || s_last_v != data.x) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.x, itoa_buffer, 10), 10);
+            s_last_v = data.x;
         }
         return;
     }
@@ -148,11 +131,10 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
 
-        int32_t y_hundredths = static_cast<int32_t>(lroundf(data.y * 100.0f));
-        static int32_t s_last_v = y_hundredths + 1;
-        if (g_need_page_init || s_last_v != y_hundredths) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, format_mm(itoa_buffer, std::size(itoa_buffer), y_hundredths), 10);
-            s_last_v = y_hundredths;
+        static int32_t s_last_v = 0;
+        if (g_need_page_init || s_last_v != data.y) {
+            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.y, itoa_buffer, 10), 10);
+            s_last_v = data.y;
         }
         return;
     }
@@ -173,7 +155,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
     
-        static uint16_t s_last_v = data.t1 + 1;
+        static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.t1) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.t1, itoa_buffer, 10), 5);
             s_last_v = data.t1;
@@ -197,7 +179,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
             }
         }
         
-        static uint16_t s_last_v = data.t0 + 1;
+        static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.t0) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.t0, itoa_buffer, 10), 5);
             s_last_v = data.t0;
@@ -213,7 +195,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
 
     // Arc counter
     if (s_call_counter == 7) {
-        static uint16_t s_last_v = data.arc_counter + 1;
+        static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.arc_counter) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.arc_counter, itoa_buffer, 10), 5);
             s_last_v = data.arc_counter;
@@ -224,37 +206,16 @@ static void draw_page_edm_status(const gui_input_t& data) {
 
     // Tension (g)
     if (s_call_counter == 8) {
-        static uint16_t s_last_v = data.tension_g + 1;
+        static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.tension_g) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.tension_g, itoa_buffer, 10), 5);
             s_last_v = data.tension_g;
-        }
-        return;
-    }
-    y += 13;
-
-    // Feeder freq
-    if (s_call_counter == 9) {
-        static uint16_t s_last_v = data.feeder_us + 1;
-        if (g_need_page_init || s_last_v != data.feeder_us) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.feeder_us, itoa_buffer, 10), 5);
-            s_last_v = data.feeder_us;
-        }
-        return;
-    }
-    y += 13;
-
-    // Brake freq
-    if (s_call_counter == 10) {
-        static uint16_t s_last_v = data.brake_us + 1;
-        if (g_need_page_init || s_last_v != data.brake_us) {
-            ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.brake_us, itoa_buffer, 10), 5);
-            s_last_v = data.brake_us;
         }
 
         g_need_page_init = false;
         return;
     }
+    y += 13;
 
     s_call_counter = 0;
 }

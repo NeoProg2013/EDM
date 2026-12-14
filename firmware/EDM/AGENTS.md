@@ -38,14 +38,14 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 |---|---|
 | `src/main.cpp` | Entry point, clock setup, subsystem startup, main loop, `g_cmd_queue`, `execute_cmd()`, pause, host watchdog, motion lock |
 | `src/commands.h` | `cmd_t`: command id + `std::variant` payload (`adjust_t`, `xy_t` with optional X/Y in mm), `get<T>()` |
-| `src/core.{h,cpp}` | Shared includes (HAL, `<expected>`, `<optional>`, RTT), `constrain()`, `ASSERT()`, `HAL_GetTickUs()` derived from SysTick. The pin-map comment is partly stale (file names, keyboard pins) |
+| `src/core.{h,cpp}` | Shared includes (HAL, `<expected>`, `<optional>`, RTT), `constrain()`, `ASSERT()`, `HAL_GetTickUs()` derived from SysTick, board header pin table |
 | `src/isr.cc` | HardFault handler (safe shutdown) and SysTick (`HAL_IncTick`) handler |
 | `src/syscalls.c` | newlib syscall stubs |
 | `src/utils/ring-buffer.h` | Header-only `ring_buffer_t<T, N>` (`push`, all-or-nothing `push(items, count)`, `pop`, `clear`) |
 | `src/pulse-generator/pulse-generator.*` | TIM2 spark PWM, T1/T0 settings, short-circuit shutdown, erosion flag |
 | `src/pulse-generator/feedback.*` | TIM8 capture on PC6, its ISRs, spark and short-circuit detection, debug ring buffer |
 | `src/feed-controller/` | Wire feeder/brake PWM, HX711 tension control via `tension_*` |
-| `src/periphery/` | Coolant pump PWM (TIM5) |
+| `src/periphery/` | Coolant pump PWM (TIM1) |
 | `src/kinematics/` | `motion_controller_t` (API in mm, `STEPS_PER_MM` inside; one active move, Bresenham in steps, lock, `set_position`, `abort`; no queue) and `axis_t` (position/target in steps) |
 | `src/drivers/stepper_driver.*` | Non-blocking GPIO STEP/DIR/EN driver; 50 µs high / 50 µs low via `HAL_GetTickUs()` |
 | `src/drivers/HX711/` | Bit-banged load-cell ADC driver; `read()` disables interrupts during the transfer |
@@ -58,13 +58,13 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 
 ## Clocks and pins
 
-`system_clock_init()` configures an 8 MHz HSE and PLL M/N/P/Q = 8/336/2/7. SYSCLK/HCLK = 168 MHz, PCLK1 = 42 MHz, PCLK2 = 84 MHz. The APB prescalers are not 1, so TIM2/3/4/5 are clocked at 84 MHz and TIM1/8 at 168 MHz. All configured PWM and capture counters use 1 µs ticks (`PSC = 83` on APB1 timers, `PSC = 167` on TIM8). SPI1 (APB2) runs at 84/2 = 42 MHz. SPI2 (APB1) starts at 42/128 ≈ 328 kHz and switches to 42/4 = 10.5 MHz after SD initialization. USART2 (APB1, 42 MHz) runs at 115200 8N1. DMA1 serves USART2 (Stream5/6, channel 4). TIM1 is clock-enabled but unused.
+`system_clock_init()` configures an 8 MHz HSE and PLL M/N/P/Q = 8/336/2/7. SYSCLK/HCLK = 168 MHz, PCLK1 = 42 MHz, PCLK2 = 84 MHz. The APB prescalers are not 1, so TIM2/3/4/5 are clocked at 84 MHz and TIM1/8 at 168 MHz. All configured PWM and capture counters use 1 µs ticks (`PSC = 83` on APB1 timers, `PSC = 167` on TIM1 and TIM8). SPI1 (APB2) runs at 84/2 = 42 MHz. SPI2 (APB1) starts at 42/128 ≈ 328 kHz and switches to 42/4 = 10.5 MHz after SD initialization. USART2 (APB1, 42 MHz) runs at 115200 8N1. DMA1 serves USART2 (Stream5/6, channel 4). TIM5 is clock-enabled but unused.
 
 | Function | Current pin assignment |
 |---|---|
 | Spark gate | PA1 = TIM2_CH2 PWM (AF1); PA0 = gate-reference GPIO driven low |
 | Feedback | PC6 = TIM8_CH1/TI1 (AF3); capture channel 2 also reads TI1 internally |
-| Pump | PA2 = TIM5_CH3 PWM (AF2), 1 kHz, active high |
+| Pump | J2 pin 41: PE13 = TIM1_CH3 PWM (AF1), 1 kHz, active high, 50% duty when on; J2 pin 42: PE14 = optocoupler input return (GPIO low) |
 | X axis | PA8 EN, PA12 DIR, PA11 STEP (GPIO) |
 | Y axis | PA8 EN, PA10 DIR, PA9 STEP (GPIO) |
 | Wire feeder | PA8 EN, PD12 = TIM4_CH1 STEP |
@@ -76,7 +76,7 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 | Keyboard | PE0 start/stop, PE1 left, PB7 down, PB9 up, PB8 right, PB6 center; active low with pull-ups |
 | Reserved | PA3 (listed in `core.h`, not configured) |
 
-The keyboard row follows `src/gui/keyboard.cc`; the comment in `core.h` lists a different mapping for PE0/PE1 and PB7–PB9. Check the wiring before changing either.
+The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing it.
 
 **PA8 is the shared active-low enable for X, Y, the wire feeder, and the wire brake.** `tension_init()` and each `stepper_driver_t::init()` drive it high, then `tension_start()` and `axis_t::init()` drive it low. During normal operation nothing deasserts PA8: `tension_stop()` only stops the wire STEP outputs. Only the HardFault handler drives it high. Check the board wiring before changing the map or assuming any driver can be disabled independently.
 
@@ -123,7 +123,7 @@ The keyboard row follows `src/gui/keyboard.cc`; the comment in `core.h` lists a 
 
 ### HardFault
 
-- `HardFault_Handler`: `__disable_irq()`, `pulse_generator_hardfault_shutdown()` (TIM2/TIM8 off, PA1 → GPIO low), `tension_hardfault_shutdown()` (TIM3/TIM4 off, PA8 high = all steppers disabled), `periphery_hardfault_shutdown()` (TIM5 off, PA2 → GPIO low), then `while (true)`. If the fault comes from a stack overflow, the shutdown itself can fault again.
+- `HardFault_Handler`: `__disable_irq()`, `pulse_generator_hardfault_shutdown()` (TIM2/TIM8 off, PA1 → GPIO low), `tension_hardfault_shutdown()` (TIM3/TIM4 off, PA8 high = all steppers disabled), `periphery_hardfault_shutdown()` (PE13 → GPIO low, TIM1 main output disabled and counter stopped), then `while (true)`. If the fault comes from a stack overflow, the shutdown itself can fault again.
 
 ### GUI and keyboard
 

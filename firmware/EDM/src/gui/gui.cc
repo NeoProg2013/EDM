@@ -28,29 +28,32 @@ static void draw_page_edm_status(const gui_input_t& data) {
     ++s_call_counter;
 
     // Draw static text
-    if (g_need_page_init) {
-        ili9225_draw_string(5, 6, ILI9225_COLOR_GREEN, "STATUS");
-        ili9225_draw_hline(0, 20, 176, ILI9225_COLOR_WHITE);
+    if (s_call_counter == 1) {
+        if (g_need_page_init) {
+            ili9225_draw_string(5, 6, ILI9225_COLOR_GREEN, "STATUS");
+            ili9225_draw_hline(0, 20, 176, ILI9225_COLOR_WHITE);
 
-        int y = 30;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "     State:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "      Pump:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T0:"); y += 13;
-        y += 13;
-        y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "   Arc cnt:"); y += 13;
-        ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Tens. (g):"); y += 13;
+            int y = 30;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "     STATE:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "      PUMP:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T0:"); y += 13;
+            y += 13;
+            y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "   Arc cnt:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, " Tens. (g):"); y += 13;
 
-        g_menu_item_idx = EDM_PARAMETERS_ITEM_PUMP;
+            g_menu_item_idx = EDM_PARAMETERS_ITEM_PUMP;
+        }
+        return;
     }
 
     int y = 30;
 
     // Machine state
-    if (s_call_counter == 1) {
+    if (s_call_counter == 2) {
         static gui_input_t::state_t s_last_state = gui_input_t::STATE_IDLE;
         if (g_need_page_init || s_last_state != data.state) {
             if (data.state == gui_input_t::STATE_HALTED) {
@@ -68,19 +71,13 @@ static void draw_page_edm_status(const gui_input_t& data) {
     }
     y += 13;
 
-    // Pump
-    if (s_call_counter == 2) {
-        static bool is_active = false;
-        if (g_need_page_init || g_menu_item_idx == EDM_PARAMETERS_ITEM_PUMP) {
-            if (!is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->    Pump:");
-                is_active = true;
-            }
-        } else {
-            if (is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "      Pump:");
-                is_active = false;
-            }
+    // PUMP
+    if (s_call_counter == 3) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_PUMP) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_PUMP) ? "->    PUMP:" : "      PUMP:");
+            s_last_menu_idx = g_menu_item_idx;
         }
 
         static bool s_last_v = false;
@@ -93,20 +90,14 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // X
-    if (s_call_counter == 3) {
-        static bool is_active = false;
-        if (g_need_page_init || g_menu_item_idx == EDM_PARAMETERS_ITEM_X) {
-            if (!is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->       X:");
-                is_active = true;
-            }
-        } else {
-            if (is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:");
-                is_active = false;
-            }
+    if (s_call_counter == 4) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_X) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_X) ? "->       X:" : "         X:");
+            s_last_menu_idx = g_menu_item_idx;
         }
-
+        
         static int32_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.x) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.x, itoa_buffer, 10), 10);
@@ -117,18 +108,12 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Y
-    if (s_call_counter == 4) {
-        static bool is_active = false;
-        if (g_need_page_init || g_menu_item_idx == EDM_PARAMETERS_ITEM_Y) {
-            if (!is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->       Y:");
-                is_active = true;
-            }
-        } else {
-            if (is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:");
-                is_active = false;
-            }
+    if (s_call_counter == 5) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_Y) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_Y) ? "->       Y:" : "         Y:");
+            s_last_menu_idx = g_menu_item_idx;
         }
 
         static int32_t s_last_v = 0;
@@ -141,18 +126,12 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // T1
-    if (s_call_counter == 5) {
-        static bool is_active = false;
-        if (g_need_page_init || g_menu_item_idx == EDM_PARAMETERS_ITEM_T1) {
-            if (!is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->      T1:");
-                is_active = true;
-            }
-        } else {
-            if (is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:");
-                is_active = false;
-            }
+    if (s_call_counter == 6) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_T1) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_T1) ? "->      T1:" : "        T1:");
+            s_last_menu_idx = g_menu_item_idx;
         }
     
         static uint16_t s_last_v = 0;
@@ -165,18 +144,12 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // T0
-    if (s_call_counter == 6) {
-        static bool is_active = false;
-        if (g_need_page_init || g_menu_item_idx == EDM_PARAMETERS_ITEM_T0) {
-            if (!is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_CYAN, "->      T0:");
-                is_active = true;
-            }
-        } else {
-            if (is_active) {
-                ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T0:");
-                is_active = false;
-            }
+    if (s_call_counter == 7) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_T0) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_T0) ? "->      T0:" : "        T0:");
+            s_last_menu_idx = g_menu_item_idx;
         }
         
         static uint16_t s_last_v = 0;
@@ -194,7 +167,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Arc counter
-    if (s_call_counter == 7) {
+    if (s_call_counter == 8) {
         static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.arc_counter) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.arc_counter, itoa_buffer, 10), 5);
@@ -205,7 +178,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Tension (g)
-    if (s_call_counter == 8) {
+    if (s_call_counter == 9) {
         static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.tension_g) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.tension_g, itoa_buffer, 10), 5);

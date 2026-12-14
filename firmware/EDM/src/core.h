@@ -20,6 +20,9 @@
 // Programmer error: trap to HardFault
 #define ASSERT(cond)  do { if (!(cond)) { __builtin_trap(); } } while (0)
 
+#define LOG_INIT()      SEGGER_RTT_Init()
+#define LOG_DEBUG(S)    SEGGER_RTT_WriteString(0, S "\r\n")
+
 extern uint64_t HAL_GetTickUs();
 
 // SYSCLK = 168 MHz 

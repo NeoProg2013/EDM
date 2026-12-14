@@ -72,7 +72,9 @@ static void system_clock_init() {
 /// @brief  Start wire tension control and pulse generator
 /// ***************************************************************************
 static void erosion_start() {
+    motion_controller.set_slow_mode();
     tension_start();
+    periphery_pump_on();
     pulse_generator_start();
 }
 
@@ -80,7 +82,9 @@ static void erosion_start() {
 /// @brief  Stop wire tension control and pulse generator
 /// ***************************************************************************
 static void erosion_stop() {
+    motion_controller.set_fast_mode();
     tension_stop();
+    periphery_pump_off();
     pulse_generator_stop();
 }
 
@@ -149,7 +153,6 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else if (cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
         erosion_stop();
-        periphery_pump_off();
         g_cmd_queue.clear();
         motion_controller.abort();
         g_is_paused = false;
@@ -160,7 +163,6 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else if (cmd.id == cmd_t::CMD_PROGRAM_END) {
         erosion_stop();
-        periphery_pump_off();
     }
     else { // Unknown command: programmer error
         ASSERT(false);  
@@ -206,8 +208,8 @@ int main() {
     HAL_Init();
     system_clock_init();
 
-    // SEGGER_RTT_Init();
-    // SEGGER_RTT_WriteString(0, "Hello from PlatformIO via J-Link RTT!\r\n");
+    LOG_INIT();
+    LOG_DEBUG("Hello from PlatformIO via J-Link RTT!");
 
     //
     // Periph
@@ -302,7 +304,8 @@ int main() {
         if (!g_cmd_queue.is_empty() || motion_controller.is_busy() || !pulse_generator_is_active()) {
             s_last_work_time_ms = HAL_GetTick();
         } else if (HAL_GetTick() - s_last_work_time_ms > 5000) {
-            erosion_stop();
+            // LOG_DEBUG("host watchdog timeout");
+            // erosion_stop();
         }
     }
 }

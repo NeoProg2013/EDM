@@ -8,7 +8,7 @@
 #define FEEDBACK_PIN                (GPIO_PIN_6)
 #define FEEDBACK_PORT               (GPIOC)
 
-static const uint32_t SHORT_CIRCUIT_LIMIT    = 1000; // ~1000 ms
+static const uint32_t SHORT_CIRCUIT_LIMIT    = 2000; // ~2000 ms
 static const uint32_t FEEDBACK_TIM_CLOCK_MHZ = 168;  // TIM8 on APB2 x2
 static const uint32_t FEEDBACK_TIM_PSC       = 2;    // 168 / 3 = 56 MHz: 1 tick = 17.86 ns
 static const uint32_t FEEDBACK_TIM_PERIOD    = FEEDBACK_TIM_CLOCK_MHZ * 1000 / (FEEDBACK_TIM_PSC + 1) - 1; // 1 ms
@@ -29,7 +29,7 @@ static volatile uint32_t g_is_sc_counter     = 0;
 
 // Pulse generator
 static TIM_HandleTypeDef g_spark_htim2 = {0};
-static uint16_t g_spark_t1_us = 1;
+static uint16_t g_spark_t1_us = 3;
 static uint16_t g_spark_t0_us = 300;
 
 // Debug
@@ -209,6 +209,7 @@ bool pulse_generator_process() {
 
     // Short circuit - shutdown
     if (g_is_sc_counter >= SHORT_CIRCUIT_LIMIT) {
+        LOG_DEBUG("SHORT_CIRCUIT_LIMIT");
         pulse_generator_stop();
         return false;
     }
@@ -216,14 +217,14 @@ bool pulse_generator_process() {
     // Алгоритм работы:
     // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
     // В качестве критерия используется отсутствие искры 100 ms
-    static uint32_t s_arc_last_time_ms = 0;
-    if (g_is_spark_active) {
-        s_arc_last_time_ms = HAL_GetTick();
-    } else {
-        if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
-            g_is_erosion_active = false;
-        }
-    }
+    // static uint32_t s_arc_last_time_ms = 0;
+    // if (g_is_spark_active) {
+    //     s_arc_last_time_ms = HAL_GetTick();
+    // } else {
+    //     if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
+    //         g_is_erosion_active = false;
+    //     }
+    // }
 
     return true;
 }
@@ -241,7 +242,7 @@ void pulse_generator_set_t1(uint16_t t) {
 }
 
 bool pulse_generator_is_active() { return g_is_enabled; }
-bool pulse_generator_is_erosion_active() { return g_is_erosion_active; }
+bool pulse_generator_is_erosion_active() { return g_is_erosion_active || g_is_sc_counter != 0; }
 
 
 
@@ -260,7 +261,23 @@ extern "C" void TIM8_CC_IRQHandler(void) {
         //
         // low_ns < 2000 - for 3 us T1
         // low_ns < 1000 - for 1 us T1
-        g_is_spark_active = (low_ns < 1000);
+        static uint32_t s_arc_last_time_ms = 0;
+        if ((g_spark_t1_us == 1 && low_ns < 1000) || (g_spark_t1_us == 3 && low_ns < 2000)) {
+            if (!g_is_spark_active) {
+                LOG_DEBUG("SPARK!");
+            }
+            s_arc_last_time_ms = HAL_GetTick();
+            g_is_spark_active = true;
+            g_is_erosion_active = true;
+        } else {
+            if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
+                if (g_is_spark_active) {
+                    LOG_DEBUG("NO SPARK!");
+                }
+                g_is_spark_active = false;
+                g_is_erosion_active = false;
+            }
+        }
         g_is_sc_counter = 0;
 
         // Debug

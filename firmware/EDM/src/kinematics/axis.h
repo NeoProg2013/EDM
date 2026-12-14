@@ -26,6 +26,9 @@ public:
     /// ***************************************************************************
     void process();
 
+    void set_fast_mode() { m_driver->set_timings(50, 50); }
+    void set_slow_mode() { m_driver->set_timings(2000, 2000); }
+
     /// ***************************************************************************
     /// @brief  Set target axis position in steps
     /// @param  target: target position in steps

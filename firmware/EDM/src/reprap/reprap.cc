@@ -100,6 +100,8 @@ static void set_pending(cmd_t::id_t id) {
 /// @param  reason: error description; reprap_ack() sends ok after the stop
 /// ***************************************************************************
 static void halt(const char* reason) {
+    LOG_DEBUG("call halt");
+
     g_is_halted = true;
     set_pending(cmd_t::CMD_EMERGENCY_STOP);
     reply("Error:%s. Machine halted. Send M999\n", reason);
@@ -169,6 +171,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
 
     // G0/G1 [X<mm>] [Y<mm>] [F<feed>] - Move in XY using G90/G91 mode; F is ignored.
     if (code == cmd_code_t { 'G', 0 } || code == cmd_code_t { 'G', 1 }) {
+        LOG_DEBUG((code.second == 0) ? "recv G0 cmd" : "recv G1 cmd");
         params_t params;
         if (!parse_params(v, params)) {
             return false;
@@ -177,6 +180,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // G92 [X<mm>] [Y<mm>] - Set coordinates without moving; specify at least one axis.
     else if (code == cmd_code_t { 'G', 92 }) {
+        LOG_DEBUG("recv G92 cmd");
         params_t params;
         if (!parse_params(v, params)) {
             return false;
@@ -188,72 +192,89 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // G28 - Acknowledge the homing request without moving.
     else if (code == cmd_code_t { 'G', 28 }) {
+        LOG_DEBUG("recv G28 cmd");
         reply("ok\n");
     }
     // G21 - Use millimeters for coordinates (the only supported unit).
     else if (code == cmd_code_t { 'G', 21 }) {
+        LOG_DEBUG("recv G21 cmd");
         reply("ok\n");
     }
     // M18/M84 - Disable stepper motors. Acknowledged without changing the shared driver enable.
     else if (code == cmd_code_t { 'M', 18 } || code == cmd_code_t { 'M', 84 }) {
+        LOG_DEBUG((code.second == 18) ? "recv M18 cmd" : "recv M84 cmd");
         reply("ok\n");
     }
     // M106 - Turn on the fan. Acknowledged without changing any output.
     else if (code == cmd_code_t { 'M', 106 }) {
+        LOG_DEBUG("recv M106 cmd");
         reply("ok\n");
     }
     // M107 - Turn off the fan. Acknowledged without changing any output.
     else if (code == cmd_code_t { 'M', 107 }) {
+        LOG_DEBUG("recv M107 cmd");
         reply("ok\n");
     }
     // M117 - Show a message on the display. The message is currently ignored.
     else if (code == cmd_code_t { 'M', 117 }) {
+        LOG_DEBUG("recv M117 cmd");
         reply("ok\n");
     }
     // G90 - Interpret subsequent move coordinates as absolute positions.
     else if (code == cmd_code_t { 'G', 90 }) {
+        LOG_DEBUG("recv G90 cmd");
         g_is_relative_mode = false;
         reply("ok\n");
     }
     // G91 - Interpret subsequent move coordinates as relative offsets.
     else if (code == cmd_code_t { 'G', 91 }) {
+        LOG_DEBUG("recv G91 cmd");
         g_is_relative_mode = true;
         reply("ok\n");
     }
     // M0 - Stop erosion and pause program execution.
     else if (code == cmd_code_t { 'M', 0 }) {
+        LOG_DEBUG("recv M0 cmd");
         set_pending(cmd_t::CMD_PAUSE);
     }
     // M2/M30 - End the program by stopping erosion and turning off the coolant pump.
     else if (code == cmd_code_t { 'M', 2 } || code == cmd_code_t { 'M', 30 }) {
+        LOG_DEBUG((code.second == 2) ? "recv M2 cmd" : "recv M30 cmd");
         set_pending(cmd_t::CMD_PROGRAM_END);
     }
     // M3 - Start the wire feed and pulse generator.
     else if (code == cmd_code_t { 'M', 3 }) {
+        LOG_DEBUG("recv M3 cmd");
         set_pending(cmd_t::CMD_EROSION_START);
     }
     // M5 - Stop the wire feed and pulse generator.
     else if (code == cmd_code_t { 'M', 5 }) {
+        LOG_DEBUG("recv M5 cmd");
         set_pending(cmd_t::CMD_EROSION_STOP);
     }
     // M7/M8 - Turn on the coolant pump.
     else if (code == cmd_code_t { 'M', 7 } || code == cmd_code_t { 'M', 8 }) {
+        LOG_DEBUG((code.second == 2) ? "recv M7 cmd" : "recv M8 cmd");
         set_pending(cmd_t::CMD_PUMP_ON);
     }
     // M9 - Turn off the coolant pump.
     else if (code == cmd_code_t { 'M', 9 }) {
+        LOG_DEBUG("recv M9 cmd");
         set_pending(cmd_t::CMD_PUMP_OFF);
     }
     // M105 - Return a dummy temperature reading for host compatibility.
     else if (code == cmd_code_t { 'M', 105 }) {
+        LOG_DEBUG("recv M105 cmd");
         reply("ok T:0.0 /0.0\n");
     }
     // M112 - Abort motion, clear the queue, stop erosion, and turn off the coolant pump.
     else if (code == cmd_code_t { 'M', 112 }) {
+        LOG_DEBUG("recv M112 cmd");
         halt("Emergency stop (M112)");
     }
     // M114 - Report the actual XY position in millimeters and in steps.
     else if (code == cmd_code_t { 'M', 114 }) {
+        LOG_DEBUG("recv M114 cmd");
         char x_text[16];
         char y_text[16];
         format_mm(x_text, std::size(x_text), input.x_mm);
@@ -262,14 +283,17 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // M115 - Report firmware and protocol information.
     else if (code == cmd_code_t { 'M', 115 }) {
+        LOG_DEBUG("recv M115 cmd");
         reply("FIRMWARE_NAME:EDM PROTOCOL_VERSION:1.0 MACHINE_TYPE:WireEDM EXTRUDER_COUNT:0\nok\n");
     }
     // M400 - Acknowledge once the command queue is empty and motion has stopped.
     else if (code == cmd_code_t { 'M', 400 }) {
+        LOG_DEBUG("recv M400 cmd");
         g_is_wait_idle = true;
     }
     // M999 - Clear the host halt without restarting the stopped program.
     else if (code == cmd_code_t { 'M', 999 }) {
+        LOG_DEBUG("recv M999 cmd");
         g_is_halted = false;
         reply("ok\n");
     }
@@ -338,7 +362,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
     }
 
     utils::skip_spaces(line);
-    
+
     // Parse the command code. Split cmd prefix and code, because G1X10Y5 or G01 is valid commands
     cmd_code_t code = {};
     if (!line.empty()) {
@@ -351,6 +375,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
 
     // M110 [N<number>] - Set the last line number from the parameter, line prefix, or 0.
     if (code == cmd_code_t{ 'M', 110 }) {
+        LOG_DEBUG("recv M110 cmd");
         params_t params;
         if (parse_params(line, params)) {
             g_last_line = params.n.value_or(line_number.value_or(0));

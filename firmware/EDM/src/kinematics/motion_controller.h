@@ -41,6 +41,15 @@ public:
     /// ***************************************************************************
     void process();
 
+    void set_fast_mode() { 
+        m_x_axis.set_fast_mode();
+        m_y_axis.set_fast_mode();
+    }
+    void set_slow_mode() { 
+        m_x_axis.set_slow_mode();
+        m_y_axis.set_slow_mode();
+    }
+
     /// ***************************************************************************
     /// @brief  Start linear motion to target point. Call only when not busy
     /// @param  x_mm: target X coordinate in mm
@@ -63,8 +72,18 @@ public:
     /// ***************************************************************************
     /// @brief  Lock / unlock motion progression and prevent issuing new steps
     /// ***************************************************************************
-    void lock()   { m_is_locked = true;  }
-    void unlock() { m_is_locked = false; }
+    void lock()   { 
+        if (!m_is_locked) {
+            LOG_DEBUG("motion lock");
+        }
+        m_is_locked = true;
+    }
+    void unlock() {
+        if (m_is_locked) {
+            LOG_DEBUG("motion unlock");
+        }
+        m_is_locked = false;
+    }
     bool is_locked() const { return m_is_locked; }
 
     /// ***************************************************************************

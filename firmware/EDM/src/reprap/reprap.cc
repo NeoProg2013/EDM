@@ -252,12 +252,12 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
         LOG_DEBUG("recv M5 cmd");
         set_pending(cmd_t::CMD_EROSION_STOP);
     }
-    // M7/M8 - Turn on the coolant pump.
+    // M7/M8 - Turn on the pump.
     else if (code == cmd_code_t { 'M', 7 } || code == cmd_code_t { 'M', 8 }) {
         LOG_DEBUG((code.second == 2) ? "recv M7 cmd" : "recv M8 cmd");
         set_pending(cmd_t::CMD_PUMP_ON);
     }
-    // M9 - Turn off the coolant pump.
+    // M9 - Turn off the pump.
     else if (code == cmd_code_t { 'M', 9 }) {
         LOG_DEBUG("recv M9 cmd");
         set_pending(cmd_t::CMD_PUMP_OFF);

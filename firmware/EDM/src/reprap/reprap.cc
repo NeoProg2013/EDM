@@ -171,7 +171,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
 
     // G0/G1 [X<mm>] [Y<mm>] [F<feed>] - Move in XY using G90/G91 mode; F is ignored.
     if (code == cmd_code_t { 'G', 0 } || code == cmd_code_t { 'G', 1 }) {
-        LOG_DEBUG((code.second == 0) ? "recv G0 cmd" : "recv G1 cmd");
+        code.second == 0 ? LOG_DEBUG("recv G0 cmd") : LOG_DEBUG("recv G1 cmd");
         params_t params;
         if (!parse_params(v, params)) {
             return false;
@@ -202,7 +202,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // M18/M84 - Disable stepper motors. Acknowledged without changing the shared driver enable.
     else if (code == cmd_code_t { 'M', 18 } || code == cmd_code_t { 'M', 84 }) {
-        LOG_DEBUG((code.second == 18) ? "recv M18 cmd" : "recv M84 cmd");
+        code.second == 18 ? LOG_DEBUG("recv M18 cmd") : LOG_DEBUG("recv M84 cmd");
         reply("ok\n");
     }
     // M106 - Turn on the fan. Acknowledged without changing any output.
@@ -239,7 +239,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // M2/M30 - End the program by stopping erosion and turning off the coolant pump.
     else if (code == cmd_code_t { 'M', 2 } || code == cmd_code_t { 'M', 30 }) {
-        LOG_DEBUG((code.second == 2) ? "recv M2 cmd" : "recv M30 cmd");
+        code.second == 2 ? LOG_DEBUG("recv M2 cmd") : LOG_DEBUG("recv M30 cmd");
         set_pending(cmd_t::CMD_PROGRAM_END);
     }
     // M3 - Start the wire feed and pulse generator.
@@ -254,7 +254,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     }
     // M7/M8 - Turn on the pump.
     else if (code == cmd_code_t { 'M', 7 } || code == cmd_code_t { 'M', 8 }) {
-        LOG_DEBUG((code.second == 2) ? "recv M7 cmd" : "recv M8 cmd");
+        code.second == 7 ? LOG_DEBUG("recv M7 cmd") : LOG_DEBUG("recv M8 cmd");
         set_pending(cmd_t::CMD_PUMP_ON);
     }
     // M9 - Turn off the pump.

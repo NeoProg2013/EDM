@@ -4,11 +4,19 @@
 
 #define MAIN_MENU_ITEM_EDM_STATUS        (0)
 
-#define EDM_PARAMETERS_ITEM_PUMP         (0)
-#define EDM_PARAMETERS_ITEM_X            (1)
-#define EDM_PARAMETERS_ITEM_Y            (2)
-#define EDM_PARAMETERS_ITEM_T1           (3)
-#define EDM_PARAMETERS_ITEM_T0           (4)
+enum {
+    EDM_PARAMETERS_ITEM_PUMP         = 0,
+    EDM_PARAMETERS_ITEM_WIRE_SUPPLY  = 1,
+    EDM_PARAMETERS_ITEM_WIRE_TAKEUP  = 2,
+    EDM_PARAMETERS_ITEM_X            = 3,
+    EDM_PARAMETERS_ITEM_Y            = 4,
+    EDM_PARAMETERS_ITEM_T1           = 5,
+    EDM_PARAMETERS_ITEM_T0           = 6,
+
+    EDM_PARAMETERS_ITEM_BEGIN        = EDM_PARAMETERS_ITEM_PUMP,
+    EDM_PARAMETERS_ITEM_END          = EDM_PARAMETERS_ITEM_T0
+};
+
 
 // UI pages
 enum ui_page_t {
@@ -36,6 +44,8 @@ static void draw_page_edm_status(const gui_input_t& data) {
             int y = 30;
             ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "     STATE:"); y += 13;
             ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "      PUMP:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "  W SUPPLY:"); y += 13;
+            ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "  W TAKEUP:"); y += 13;
             ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         X:"); y += 13;
             ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "         Y:"); y += 13;
             ili9225_draw_string(5, y, ILI9225_COLOR_WHITE, "        T1:"); y += 13;
@@ -89,8 +99,44 @@ static void draw_page_edm_status(const gui_input_t& data) {
     }
     y += 13;
 
-    // X
+    // Wire supply
     if (s_call_counter == 4) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_WIRE_SUPPLY) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_WIRE_SUPPLY) ? "->W SUPPLY:" : "  W SUPPLY:");
+            s_last_menu_idx = g_menu_item_idx;
+        }
+
+        static bool s_last_v = false;
+        if (g_need_page_init || s_last_v != data.wire_supply_status) {
+            ili9225_draw_string(90, y, data.wire_supply_status ? ILI9225_COLOR_GREEN : ILI9225_COLOR_RED, data.wire_supply_status ? "ON" : "OFF", 3);
+            s_last_v = data.wire_supply_status;
+        }
+        return;
+    }
+    y += 13;
+
+    // Wire take-up
+    if (s_call_counter == 5) {
+        static int8_t s_last_menu_idx = 0;
+        if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
+            ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_WIRE_TAKEUP) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
+                                      (g_menu_item_idx == EDM_PARAMETERS_ITEM_WIRE_TAKEUP) ? "->W TAKEUP:" : "  W TAKEUP:");
+            s_last_menu_idx = g_menu_item_idx;
+        }
+
+        static bool s_last_v = false;
+        if (g_need_page_init || s_last_v != data.wire_takeup_status) {
+            ili9225_draw_string(90, y, data.wire_takeup_status ? ILI9225_COLOR_GREEN : ILI9225_COLOR_RED, data.wire_takeup_status ? "ON" : "OFF", 3);
+            s_last_v = data.wire_takeup_status;
+        }
+        return;
+    }
+    y += 13;
+
+    // X
+    if (s_call_counter == 6) {
         static int8_t s_last_menu_idx = 0;
         if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
             ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_X) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
@@ -108,7 +154,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Y
-    if (s_call_counter == 5) {
+    if (s_call_counter == 7) {
         static int8_t s_last_menu_idx = 0;
         if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
             ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_Y) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
@@ -126,7 +172,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // T1
-    if (s_call_counter == 6) {
+    if (s_call_counter == 8) {
         static int8_t s_last_menu_idx = 0;
         if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
             ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_T1) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
@@ -144,7 +190,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // T0
-    if (s_call_counter == 7) {
+    if (s_call_counter == 9) {
         static int8_t s_last_menu_idx = 0;
         if (g_need_page_init || s_last_menu_idx != g_menu_item_idx) {
             ili9225_draw_string(5, y, (g_menu_item_idx == EDM_PARAMETERS_ITEM_T0) ? ILI9225_COLOR_CYAN : ILI9225_COLOR_WHITE, 
@@ -167,7 +213,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Arc counter
-    if (s_call_counter == 8) {
+    if (s_call_counter == 10) {
         static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.arc_counter) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.arc_counter, itoa_buffer, 10), 5);
@@ -178,7 +224,7 @@ static void draw_page_edm_status(const gui_input_t& data) {
     y += 13;
 
     // Tension (g)
-    if (s_call_counter == 9) {
+    if (s_call_counter == 11) {
         static uint16_t s_last_v = 0;
         if (g_need_page_init || s_last_v != data.tension_g) {
             ili9225_draw_string(90, y, ILI9225_COLOR_YELLOW, itoa(data.tension_g, itoa_buffer, 10), 5);
@@ -271,20 +317,26 @@ gui_output_t gui_process(const gui_input_t& input) {
             } 
             else if (keyboard_state.btn_down) {
                 g_menu_item_idx++;
-                if (g_menu_item_idx > EDM_PARAMETERS_ITEM_T0) {
-                    g_menu_item_idx = EDM_PARAMETERS_ITEM_PUMP;
+                if (g_menu_item_idx > EDM_PARAMETERS_ITEM_END) {
+                    g_menu_item_idx = EDM_PARAMETERS_ITEM_BEGIN;
                 }
             } 
             else if (keyboard_state.btn_up) {
                 g_menu_item_idx--;
-                if (g_menu_item_idx < EDM_PARAMETERS_ITEM_PUMP) {
-                    g_menu_item_idx = EDM_PARAMETERS_ITEM_T0;
+                if (g_menu_item_idx < EDM_PARAMETERS_ITEM_BEGIN) {
+                    g_menu_item_idx = EDM_PARAMETERS_ITEM_END;
                 }
             }
             else if (keyboard_state.btn_left || keyboard_state.btn_right) {
                 switch (g_menu_item_idx) {
                 case EDM_PARAMETERS_ITEM_PUMP:
                     output.cmd.id = (keyboard_state.btn_left) ? cmd_t::CMD_PUMP_OFF : cmd_t::CMD_PUMP_ON;
+                    break;
+                case EDM_PARAMETERS_ITEM_WIRE_SUPPLY:
+                    output.cmd.id = (keyboard_state.btn_left) ? cmd_t::CMD_WIRE_SUPPLY_OFF : cmd_t::CMD_WIRE_SUPPLY_ON;
+                    break;
+                case EDM_PARAMETERS_ITEM_WIRE_TAKEUP:
+                    output.cmd.id = (keyboard_state.btn_left) ? cmd_t::CMD_WIRE_TAKEUP_OFF : cmd_t::CMD_WIRE_TAKEUP_ON;
                     break;
                 case EDM_PARAMETERS_ITEM_T0: 
                     output.cmd.id   = cmd_t::CMD_T0_ADJUST;

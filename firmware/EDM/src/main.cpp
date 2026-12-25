@@ -75,6 +75,8 @@ static void erosion_start() {
     motion_controller.set_slow_mode();
     tension_start();
     periphery_pump_on();
+    periphery_wire_supply_on();
+    periphery_wire_takeup_on();
     pulse_generator_start();
 }
 
@@ -85,6 +87,8 @@ static void erosion_stop() {
     motion_controller.set_fast_mode();
     tension_stop();
     periphery_pump_off();
+    periphery_wire_supply_off();
+    periphery_wire_takeup_off();
     pulse_generator_stop();
 }
 
@@ -118,6 +122,18 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else if (cmd.id == cmd_t::CMD_PUMP_OFF) {
         periphery_pump_off();
+    }
+    else if (cmd.id == cmd_t::CMD_WIRE_SUPPLY_ON) {
+        periphery_wire_supply_on();
+    }
+    else if (cmd.id == cmd_t::CMD_WIRE_SUPPLY_OFF) {
+        periphery_wire_supply_off();
+    }
+    else if (cmd.id == cmd_t::CMD_WIRE_TAKEUP_ON) {
+        periphery_wire_takeup_on();
+    }
+    else if (cmd.id == cmd_t::CMD_WIRE_TAKEUP_OFF) {
+        periphery_wire_takeup_off();
     }
     else if (cmd.id == cmd_t::CMD_T0_ADJUST) {
         pulse_generator_set_t0(pulse_generator_get_t0() + cmd.get<cmd_t::adjust_t>().delta);
@@ -250,14 +266,16 @@ int main() {
         //
         // GUI
         gui_input_t gui_input = {
-            .state          = get_state(),
-            .pump_status    = periphery_pump_is_on(),
-            .motion_state   = !motion_controller.is_busy(),
-            .tension_g      = tension_get_tension_g(),
-            .t1             = pulse_generator_get_t1(),
-            .t0             = pulse_generator_get_t0(),
-            .x              = static_cast<int16_t>(lroundf(motion_controller.get_x_mm())),
-            .y              = static_cast<int16_t>(lroundf(motion_controller.get_y_mm()))
+            .state              = get_state(),
+            .pump_status        = periphery_pump_is_on(),
+            .wire_supply_status = periphery_wire_supply_is_on(),
+            .wire_takeup_status = periphery_wire_takeup_is_on(),
+            .motion_state       = !motion_controller.is_busy(),
+            .tension_g          = tension_get_tension_g(),
+            .t1                 = pulse_generator_get_t1(),
+            .t0                 = pulse_generator_get_t0(),
+            .x                  = static_cast<int16_t>(lroundf(motion_controller.get_x_mm())),
+            .y                  = static_cast<int16_t>(lroundf(motion_controller.get_y_mm()))
         };
         gui_output_t gui_output = gui_process(gui_input);
 

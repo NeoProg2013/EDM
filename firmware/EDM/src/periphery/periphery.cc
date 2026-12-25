@@ -1,92 +1,177 @@
 #include "core.h"
 #include "periphery.h"
 
-#define PUMP_SIG_PIN            (GPIO_PIN_13)
-#define PUMP_SIG_PORT           (GPIOE)
-#define PUMP_GND_PIN            (GPIO_PIN_14)
-#define PUMP_GND_PORT           (GPIOE)
+#define PUMP_SIG_PIN                (GPIO_PIN_13)
+#define PUMP_SIG_PORT               (GPIOE)
+#define PUMP_GND_PIN                (GPIO_PIN_14)
+#define PUMP_GND_PORT               (GPIOE)
 
-#define PUMP_PWM_PERIOD_US      (1000) // 1 kHz
-#define PUMP_PWM_PULSE_US       (2)  // Pump power: ON time per period
+#define WIRE_SUPPLY_SIG_PIN         (GPIO_PIN_9)
+#define WIRE_SUPPLY_SIG_PORT        (GPIOE)
+#define WIRE_SUPPLY_GND_PIN         (GPIO_PIN_10)
+#define WIRE_SUPPLY_GND_PORT        (GPIOE)
+
+#define WIRE_TAKEUP_SIG_PIN         (GPIO_PIN_11)
+#define WIRE_TAKEUP_SIG_PORT        (GPIOE)
+#define WIRE_TAKEUP_GND_PIN         (GPIO_PIN_12)
+#define WIRE_TAKEUP_GND_PORT        (GPIOE)
+
+#define PUMP_PWM_PERIOD_US          (1000) // 1 kHz
+#define PUMP_PWM_PULSE_US           (2)    // Pump power: ON time per period
+#define WIRE_SUPPLY_PWM_PULSE_US    (10)   // Fresh wire spool motor power (light pretension): ON time per period
+#define WIRE_TAKEUP_PWM_PULSE_US    (10)   // Used wire take-up motor power: ON time per period
 
 
-static TIM_HandleTypeDef g_pump_htim1 = {0};
-static bool g_is_pump_on = false;
+static TIM_HandleTypeDef g_htim1 = {0};
 
 
 void periphery_init() {
-    //
-    // PUMP
-
-    // Hold both optocoupler inputs low until PWM is running with zero duty.
-    GPIO_InitTypeDef pump_gpio = {0};
-    pump_gpio.Pin       = PUMP_GND_PIN;
-    pump_gpio.Mode      = GPIO_MODE_OUTPUT_PP;
-    pump_gpio.Pull      = GPIO_NOPULL;
-    pump_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_WritePin(PUMP_GND_PORT, PUMP_GND_PIN, GPIO_PIN_RESET);
-    HAL_GPIO_Init(PUMP_GND_PORT, &pump_gpio);
-    pump_gpio.Pin = PUMP_SIG_PIN;
-    HAL_GPIO_WritePin(PUMP_SIG_PORT, PUMP_SIG_PIN, GPIO_PIN_RESET);
-    HAL_GPIO_Init(PUMP_SIG_PORT, &pump_gpio);
-
     // TIM1 runs at twice the APB2 clock (2 * 84 MHz).
-    g_pump_htim1.Instance               = TIM1;
-    g_pump_htim1.Init.Prescaler         = 167; // one tick = 1 us
-    g_pump_htim1.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    g_pump_htim1.Init.Period            = 1000 - 1; // 1 kHz
-    g_pump_htim1.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
-    g_pump_htim1.Init.RepetitionCounter = 0;
-    g_pump_htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
-    HAL_TIM_PWM_Init(&g_pump_htim1);
+    g_htim1.Instance               = TIM1;
+    g_htim1.Init.Prescaler         = 167; // one tick = 1 us
+    g_htim1.Init.CounterMode       = TIM_COUNTERMODE_UP;
+    g_htim1.Init.Period            = 1000 - 1; // 1 kHz
+    g_htim1.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
+    g_htim1.Init.RepetitionCounter = 0;
+    g_htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+    HAL_TIM_PWM_Init(&g_htim1);
 
-    // Setup PWM channel: pump off at startup
-    TIM_OC_InitTypeDef pump_pwm = {0};
-    pump_pwm.OCMode       = TIM_OCMODE_PWM1; // HIGH while counter < CCR
-    pump_pwm.Pulse        = 0;
-    pump_pwm.OCPolarity   = TIM_OCPOLARITY_HIGH;
-    pump_pwm.OCNPolarity  = TIM_OCNPOLARITY_HIGH;
-    pump_pwm.OCFastMode   = TIM_OCFAST_DISABLE;
-    pump_pwm.OCIdleState  = TIM_OCIDLESTATE_RESET;
-    pump_pwm.OCNIdleState = TIM_OCNIDLESTATE_RESET;
-    HAL_TIM_PWM_ConfigChannel(&g_pump_htim1, &pump_pwm, TIM_CHANNEL_3);
-    HAL_TIM_PWM_Start(&g_pump_htim1, TIM_CHANNEL_3);
+    // Setup PWM channels: everything off at startup
+    // CH1 = wire supply motor, CH2 = wire take-up motor, CH3 = pump
+    TIM_OC_InitTypeDef pwm = {0};
+    pwm.OCMode       = TIM_OCMODE_PWM1; // HIGH while counter < CCR
+    pwm.Pulse        = 0;
+    pwm.OCPolarity   = TIM_OCPOLARITY_HIGH;
+    pwm.OCNPolarity  = TIM_OCNPOLARITY_HIGH;
+    pwm.OCFastMode   = TIM_OCFAST_DISABLE;
+    pwm.OCIdleState  = TIM_OCIDLESTATE_RESET;
+    pwm.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+    HAL_TIM_PWM_ConfigChannel(&g_htim1, &pwm, TIM_CHANNEL_1);
+    HAL_TIM_PWM_ConfigChannel(&g_htim1, &pwm, TIM_CHANNEL_2);
+    HAL_TIM_PWM_ConfigChannel(&g_htim1, &pwm, TIM_CHANNEL_3);
+    HAL_TIM_PWM_Start(&g_htim1, TIM_CHANNEL_1);
+    HAL_TIM_PWM_Start(&g_htim1, TIM_CHANNEL_2);
+    HAL_TIM_PWM_Start(&g_htim1, TIM_CHANNEL_3);
 
-    // Connect PE13 to TIM1_CH3 only after the timer is driving it low.
-    pump_gpio.Mode      = GPIO_MODE_AF_PP;
-    pump_gpio.Alternate = GPIO_AF1_TIM1;
-    HAL_GPIO_Init(PUMP_SIG_PORT, &pump_gpio);
+    // Connect PE9/PE11/PE13 to TIM1_CH1/CH2/CH3 only after the timer is driving them low.
 
-    g_is_pump_on = false;
+    // Wire supply motor
+    GPIO_InitTypeDef wire_supply_gnd_gpio = {0};
+    wire_supply_gnd_gpio.Pin   = WIRE_SUPPLY_GND_PIN;
+    wire_supply_gnd_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    wire_supply_gnd_gpio.Pull  = GPIO_NOPULL;
+    wire_supply_gnd_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(WIRE_SUPPLY_GND_PORT, WIRE_SUPPLY_GND_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(WIRE_SUPPLY_GND_PORT, &wire_supply_gnd_gpio);
+
+    GPIO_InitTypeDef wire_supply_sig_gpio = {0};
+    wire_supply_sig_gpio.Pin       = WIRE_SUPPLY_SIG_PIN;
+    wire_supply_sig_gpio.Mode      = GPIO_MODE_AF_PP;
+    wire_supply_sig_gpio.Pull      = GPIO_NOPULL;
+    wire_supply_sig_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
+    wire_supply_sig_gpio.Alternate = GPIO_AF1_TIM1;
+    HAL_GPIO_Init(WIRE_SUPPLY_SIG_PORT, &wire_supply_sig_gpio);
+
+    // Wire take-up motor
+    GPIO_InitTypeDef wire_takeup_gnd_gpio = {0};
+    wire_takeup_gnd_gpio.Pin   = WIRE_TAKEUP_GND_PIN;
+    wire_takeup_gnd_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    wire_takeup_gnd_gpio.Pull  = GPIO_NOPULL;
+    wire_takeup_gnd_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(WIRE_TAKEUP_GND_PORT, WIRE_TAKEUP_GND_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(WIRE_TAKEUP_GND_PORT, &wire_takeup_gnd_gpio);
+
+    GPIO_InitTypeDef wire_takeup_sig_gpio = {0};
+    wire_takeup_sig_gpio.Pin       = WIRE_TAKEUP_SIG_PIN;
+    wire_takeup_sig_gpio.Mode      = GPIO_MODE_AF_PP;
+    wire_takeup_sig_gpio.Pull      = GPIO_NOPULL;
+    wire_takeup_sig_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
+    wire_takeup_sig_gpio.Alternate = GPIO_AF1_TIM1;
+    HAL_GPIO_Init(WIRE_TAKEUP_SIG_PORT, &wire_takeup_sig_gpio);
+
+    // Pump
+    GPIO_InitTypeDef pump_gnd_gpio = {0};
+    pump_gnd_gpio.Pin   = PUMP_GND_PIN;
+    pump_gnd_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    pump_gnd_gpio.Pull  = GPIO_NOPULL;
+    pump_gnd_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(PUMP_GND_PORT, PUMP_GND_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(PUMP_GND_PORT, &pump_gnd_gpio);
+
+    GPIO_InitTypeDef pump_sig_gpio = {0};
+    pump_sig_gpio.Pin       = PUMP_SIG_PIN;
+    pump_sig_gpio.Mode      = GPIO_MODE_AF_PP;
+    pump_sig_gpio.Pull      = GPIO_NOPULL;
+    pump_sig_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
+    pump_sig_gpio.Alternate = GPIO_AF1_TIM1;
+    HAL_GPIO_Init(PUMP_SIG_PORT, &pump_sig_gpio);
 }
 
 /// ***************************************************************************
-/// @brief  Force pump pin low and stop timer. Called from HardFault
+/// @brief  Force pump and wire motor pins low and stop timer. Called from HardFault
 /// ***************************************************************************
 void periphery_hardfault_shutdown() {
-    // Pump pin: AF (TIM1_CH3) -> GPIO output low
-    GPIO_InitTypeDef gpio = {0};
-    gpio.Pin   = PUMP_SIG_PIN;
-    gpio.Mode  = GPIO_MODE_OUTPUT_PP;
-    gpio.Pull  = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    // Pump and wire motor pins: AF (TIM1_CH1/CH2/CH3) -> GPIO output low
+    GPIO_InitTypeDef pump_sig_gpio = {0};
+    pump_sig_gpio.Pin   = PUMP_SIG_PIN;
+    pump_sig_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    pump_sig_gpio.Pull  = GPIO_NOPULL;
+    pump_sig_gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_WritePin(PUMP_SIG_PORT, PUMP_SIG_PIN, GPIO_PIN_RESET);
-    HAL_GPIO_Init(PUMP_SIG_PORT, &gpio);
+    HAL_GPIO_Init(PUMP_SIG_PORT, &pump_sig_gpio);
+
+    GPIO_InitTypeDef wire_supply_sig_gpio = {0};
+    wire_supply_sig_gpio.Pin   = WIRE_SUPPLY_SIG_PIN;
+    wire_supply_sig_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    wire_supply_sig_gpio.Pull  = GPIO_NOPULL;
+    wire_supply_sig_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(WIRE_SUPPLY_SIG_PORT, WIRE_SUPPLY_SIG_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(WIRE_SUPPLY_SIG_PORT, &wire_supply_sig_gpio);
+
+    GPIO_InitTypeDef wire_takeup_sig_gpio = {0};
+    wire_takeup_sig_gpio.Pin   = WIRE_TAKEUP_SIG_PIN;
+    wire_takeup_sig_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    wire_takeup_sig_gpio.Pull  = GPIO_NOPULL;
+    wire_takeup_sig_gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(WIRE_TAKEUP_SIG_PORT, WIRE_TAKEUP_SIG_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_Init(WIRE_TAKEUP_SIG_PORT, &wire_takeup_sig_gpio);
 
     TIM1->BDTR &= ~TIM_BDTR_MOE;
     TIM1->CR1  &= ~TIM_CR1_CEN;
 }
 
 void periphery_pump_on() {
-    __HAL_TIM_SET_COMPARE(&g_pump_htim1, TIM_CHANNEL_3, PUMP_PWM_PULSE_US);
-    g_is_pump_on = true;
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_3, PUMP_PWM_PULSE_US);
 }
 
 void periphery_pump_off() {
-    __HAL_TIM_SET_COMPARE(&g_pump_htim1, TIM_CHANNEL_3, 0);
-    g_is_pump_on = false;
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_3, 0);
 }
 
 bool periphery_pump_is_on() {
-    return g_is_pump_on;
+    return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_3) != 0;
+}
+
+void periphery_wire_supply_on() {
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_1, WIRE_SUPPLY_PWM_PULSE_US);
+}
+
+void periphery_wire_supply_off() {
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_1, 0);
+}
+
+bool periphery_wire_supply_is_on() {
+    return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_1) != 0;
+}
+
+void periphery_wire_takeup_on() {
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_2, WIRE_TAKEUP_PWM_PULSE_US);
+}
+
+void periphery_wire_takeup_off() {
+    __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_2, 0);
+}
+
+bool periphery_wire_takeup_is_on() {
+    return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_2) != 0;
 }

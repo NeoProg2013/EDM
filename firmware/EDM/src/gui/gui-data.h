@@ -13,6 +13,8 @@ struct gui_input_t {
 
     state_t state           { STATE_IDLE };
     bool pump_status        { };
+    bool wire_supply_status { };
+    bool wire_takeup_status { };
     bool motion_state       { };
     uint16_t arc_counter    { };
     uint16_t tension_g      { };

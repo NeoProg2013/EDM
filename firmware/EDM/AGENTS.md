@@ -5,6 +5,7 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 ## Build and development
 
 - Run commands from `firmware/EDM/`. Build with `pio run -e stm32_f407_jlink`.
+- Do not run the build unless the user asks for it; the user builds and checks compilation themselves.
 - `platformio.ini` is the source of truth: `ststm32`, `black_f407ve`, STM32Cube HAL, ARM GCC 14.2.1, `gnu++23`, and `HSE_VALUE=8000000U`. The VS Code C/C++ configuration is not the build configuration.
 - Header search paths are explicit `-I` flags in `platformio.ini`; add new source directories there. `libdeps_dir = lib`, but there are no external libraries: all drivers live under `src/`.
 - `src/syscalls.c` provides newlib stubs (`_write`, `_kill`, ...). `-Wl,--no-warn-rwx-segments` silences the RWX LOAD segment warning.
@@ -45,7 +46,7 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 | `src/pulse-generator/pulse-generator.*` | TIM2 spark PWM, T1/T0 settings, short-circuit shutdown, erosion flag |
 | `src/pulse-generator/feedback.*` | TIM8 capture on PC6, its ISRs, spark and short-circuit detection, debug ring buffer |
 | `src/feed-controller/` | Wire feeder/brake PWM, HX711 tension control via `tension_*` |
-| `src/periphery/` | Coolant pump PWM (TIM1) |
+| `src/periphery/` | TIM1 PWM: coolant pump, wire supply and wire take-up DC motors |
 | `src/kinematics/` | `motion_controller_t` (API in mm, `STEPS_PER_MM` inside; one active move, Bresenham in steps, lock, `set_position`, `abort`; no queue) and `axis_t` (position/target in steps) |
 | `src/drivers/stepper_driver.*` | Non-blocking GPIO STEP/DIR/EN driver; 50 µs high / 50 µs low via `HAL_GetTickUs()` |
 | `src/drivers/HX711/` | Bit-banged load-cell ADC driver; `read()` disables interrupts during the transfer |
@@ -64,7 +65,9 @@ These notes apply to `firmware/EDM/` in the EDM repository. The target is an STM
 |---|---|
 | Spark gate | PA1 = TIM2_CH2 PWM (AF1); PA0 = gate-reference GPIO driven low |
 | Feedback | PC6 = TIM8_CH1/TI1 (AF3); capture channel 2 also reads TI1 internally |
-| Pump | J2 pin 41: PE13 = TIM1_CH3 PWM (AF1), 1 kHz, active high, 50% duty when on; J2 pin 42: PE14 = optocoupler input return (GPIO low) |
+| Wire supply motor | J2 pin 37: PE9 = TIM1_CH1 PWM (AF1), 200 Hz (`PWM_PERIOD_US` = 5000), active high, `WIRE_SUPPLY_PWM_PULSE_US` = 250 µs when on (light pretension on the fresh wire spool); J2 pin 38: PE10 = optocoupler input return (GPIO low) |
+| Wire take-up motor | J2 pin 39: PE11 = TIM1_CH2 PWM (AF1), 200 Hz, active high, `WIRE_TAKEUP_PWM_PULSE_US` = 250 µs when on (winds used wire); J2 pin 40: PE12 = optocoupler input return (GPIO low) |
+| Pump | J2 pin 41: PE13 = TIM1_CH3 PWM (AF1), 200 Hz, active high, `PUMP_PWM_PULSE_US` = 250 µs when on; J2 pin 42: PE14 = optocoupler input return (GPIO low) |
 | X axis | PA8 EN, PA12 DIR, PA11 STEP (GPIO) |
 | Y axis | PA8 EN, PA10 DIR, PA9 STEP (GPIO) |
 | Wire feeder | PA8 EN, PD12 = TIM4_CH1 STEP |
@@ -84,7 +87,7 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 
 - Startup: `HAL_Init()`, `system_clock_init()`, `periphery_init()` (pump off), `usart2_init()`, `tension_init()` + `tension_start()`, `pulse_generator_init()` (including feedback; PWM not started), `gui_init()` (LCD reset and init with about 1.1 s of `HAL_Delay()`), then `motion_controller.init()`, then `reprap_init()` (sends `start`). Wire feed runs from boot; erosion and spark PWM are off.
 - Main loop order: `reprap_process()` (host emergency stops executed directly, other host commands pushed to the queue, `reprap_ack()` on success); build `gui_input_t` and call `gui_process()`; filter and execute the GUI command; `process_cmd_queue()` if not paused and motion is idle; `pulse_generator_process()` (short circuit → `erosion_stop()` + pause); motion lock; `tension_process()`; `motion_controller.process()`; host watchdog.
-- `erosion_start()` = `tension_start()` + `pulse_generator_start()`; `erosion_stop()` = `tension_stop()` + `pulse_generator_stop()`. The erosion state is `pulse_generator_is_active()`. Stopping does not touch motion, the queue, the pump or PA8.
+- `erosion_start()` = `motion_controller.set_slow_mode()` (XY step 2000 µs high + 2000 µs low) + `tension_start()` + pump on + wire supply/take-up motors on + `pulse_generator_start()`; `erosion_stop()` = `set_fast_mode()` (50 µs + 50 µs) + `tension_stop()` + pump off + wire supply/take-up motors off + `pulse_generator_stop()`. The erosion state is `pulse_generator_is_active()`. Stopping does not touch active motion, the queue or PA8.
 - **Feedback does not currently gate motion:** `g_is_erosion_active` is never set to `true`, so `pulse_generator_is_erosion_active()` always returns `false`.
 - XY steps are generated in software. Each axis needs at least 50 µs high + 50 µs low per step, and the rate is further limited by how often the main loop runs. Bresenham advances the major axis once per call when both axes are ready. A locked controller still accepts `start_move()` (sets targets and `is_busy()`), but issues no steps. Blocking work in the loop delays steps: full-screen LCD clears on page switches (inside `gui_process()`), HX711 reads with interrupts disabled, and any future SD access.
 - Tension: HX711 offset 175000 is subtracted in the driver, then the sign is flipped and negative values are clamped to 0. 20 readings are averaged, including while stopped. While enabled, brake period = 10,000 + (1,200,000 − average) / 255 µs, clamped to 9,000–13,000 µs and changed only when |error| > 100. The feeder is fixed at 10,000 µs (the adjustment is commented out). The brake starts at 11,111 µs. ARR is loaded with the period, so the real period is one tick longer. Displayed tension = |average| / 1700 g.
@@ -93,13 +96,13 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 
 - `static ring_buffer_t<cmd_t, 64> g_cmd_queue` in `main.cpp`. GUI commands are executed directly; host commands go through the queue except `CMD_EMERGENCY_STOP`.
 - `execute_cmd(const cmd_t&)` returns `true` when the command is done and `false` when it can't run now. `CMD_MOVE` / `CMD_SET_POSITION` return `false` while motion is busy. They resolve missing axes and relative offsets from `motion_controller.get_target_*_mm()` (last commanded position, not rounded to steps) at execution time. An unknown id triggers `ASSERT(false)`.
-- `CMD_PAUSE` (M0): `erosion_stop()` + pause; the START/STOP button resumes and always starts erosion. `CMD_PROGRAM_END` (M2/M30): `erosion_stop()` + pump off.
+- `CMD_PAUSE` (M0): `erosion_stop()` + pause; the START/STOP button resumes and always starts erosion. `CMD_PROGRAM_END` (M2/M30): `erosion_stop()`.
 - `process_cmd_queue()` pops one command and executes it; a `false` result drops the command (it is called only when motion is idle). `g_is_queue_motion` is set but not read yet.
 - `CMD_PAUSE_TOGGLE` (the only command from the START/STOP button): if paused → `erosion_start()` and unpause; else if the generator is active → `erosion_stop()` and pause; otherwise nothing. The keyboard cannot start erosion from idle: only M3 from the host or resuming from pause starts it.
 - GUI filter: while `pulse_generator_is_erosion_active()` only `CMD_PAUSE_TOGGLE` goes through. That flag is always `false`, so all keyboard commands currently go through.
 - Motion lock: paused → lock; else erosion flag → lock (never true now); else unlock.
 - Host watchdog: generator active, queue empty, motion idle for > 5000 ms → `erosion_stop()` (no pause).
-- `CMD_EMERGENCY_STOP`: erosion off, pump off, clear the queue, `motion_controller.abort()`, unpause.
+- `CMD_EMERGENCY_STOP`: `erosion_stop()` (also pump and wire motors off), clear the queue, `motion_controller.abort()`, unpause.
 - Units: commands, `motion_controller_t` API and the GUI use mm. Only `motion_controller_t` converts to steps (`STEPS_PER_MM = 1.0f`, `lroundf`); `axis_t` and Bresenham work in steps.
 
 ### USART2 host link
@@ -123,7 +126,7 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 
 ### HardFault
 
-- `HardFault_Handler`: `__disable_irq()`, `pulse_generator_hardfault_shutdown()` (TIM2/TIM8 off, PA1 → GPIO low), `tension_hardfault_shutdown()` (TIM3/TIM4 off, PA8 high = all steppers disabled), `periphery_hardfault_shutdown()` (PE13 → GPIO low, TIM1 main output disabled and counter stopped), then `while (true)`. If the fault comes from a stack overflow, the shutdown itself can fault again.
+- `HardFault_Handler`: `__disable_irq()`, `pulse_generator_hardfault_shutdown()` (TIM2/TIM8 off, PA1 → GPIO low), `tension_hardfault_shutdown()` (TIM3/TIM4 off, PA8 high = all steppers disabled), `periphery_hardfault_shutdown()` (PE9/PE11/PE13 → GPIO low, TIM1 main output disabled and counter stopped), then `while (true)`. If the fault comes from a stack overflow, the shutdown itself can fault again.
 
 ### GUI and keyboard
 

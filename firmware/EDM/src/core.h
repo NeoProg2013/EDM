@@ -20,8 +20,9 @@
 // Programmer error: trap to HardFault
 #define ASSERT(cond)  do { if (!(cond)) { __builtin_trap(); } } while (0)
 
-#define LOG_INIT()      SEGGER_RTT_Init()
-#define LOG_DEBUG(S)    SEGGER_RTT_WriteString(0, S "\r\n")
+#define LOG_INIT()           SEGGER_RTT_Init()
+#define LOG_DEBUG(S)         SEGGER_RTT_WriteString(0, S "\r\n")
+#define LOG_DEBUGF(fmt, ...) SEGGER_RTT_printf(0, fmt "\r\n", ##__VA_ARGS__)
 
 extern uint64_t HAL_GetTickUs();
 

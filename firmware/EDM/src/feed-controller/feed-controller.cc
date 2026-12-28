@@ -30,11 +30,12 @@ static int32_t g_feeder_period_us = 1'000'000UL / 100;
 static int32_t g_brake_period_us  = 1'000'000UL / 90;
 static const int32_t g_brake_period_base_us = 1000000UL / 100;
 
-static bool     g_is_enabled       = false;
-static int32_t  g_tension_bins     = 0;
+static bool     g_is_enabled   = false;
+static int32_t  g_tension_bins = 0;
 
 
-static void update_head_speed();
+static void    update_head_speed();
+static int32_t tension_pi_regulator(int32_t tension_bins);
 
 
 void tension_init() {
@@ -183,14 +184,20 @@ void tension_process() {
 
     if (s_tension_acc_n >= 20) {
         if (g_is_enabled) {
-            int32_t v = (s_tension_acc / s_tension_acc_n);
-            int32_t d = 1200000 - v; // 1200000 bins = ~700g
-            int32_t offset_us = d / 255; // Just P regulator
-            if (abs(d) > 100) {
-                g_brake_period_us = constrain(g_brake_period_base_us + offset_us, 9000, 13000);
-                // g_feeder_period_us = constrain(g_feeder_period_us - offset_us, 7000, 10000);
-            }
+            g_feeder_period_us = tension_pi_regulator(s_tension_acc / s_tension_acc_n);
             update_head_speed();
+
+
+            // int32_t v = (s_tension_acc / s_tension_acc_n);
+            // int32_t d = 800 * TENSION_SCALE - v; // 800g
+            // int32_t offset_us = d / 255; // Just I regulator (I=0.004)
+            
+            // // g_brake_period_us = constrain(g_brake_period_base_us + offset_us, 9000, 13000);
+            // g_feeder_period_us = constrain(g_feeder_period_us - offset_us, 6000, 10000);
+            
+            // LOG_DEBUGF("v=%d d=%d offset_us=%d g_feeder_period_us=%d", v, d, offset_us, g_feeder_period_us);
+
+            // update_head_speed();
         }
         
         g_tension_bins = s_tension_acc / s_tension_acc_n;
@@ -220,4 +227,37 @@ static void update_head_speed() {
     // Update brake freq
     __HAL_TIM_SET_AUTORELOAD(&g_head_brake_htim, g_brake_period_us);
     __HAL_TIM_SET_COMPARE(&g_head_brake_htim, TIM_CHANNEL_4, g_brake_period_us / 2);
+}
+
+/// ***************************************************************************
+/// @brief  PI regulator for wire tension: calculate feeder step period
+/// @param  tension_bins: averaged tension, bins
+/// @return feeder step period, us
+/// ***************************************************************************
+static int32_t tension_pi_regulator(int32_t tension_bins) {
+    // PI regulator:
+    // Output: period = base - (P + I), where I = s_integral / s_ki_div.
+    static const int32_t s_target_bins    = 800 * TENSION_SCALE; // 800g
+    static const int32_t s_kp_div         = 255;  // P: 1 us per 255 bins
+    static const int32_t s_ki_div         = 1020; // I: Ti = 4 regulator cycles
+    static const int32_t s_period_base_us = 8000;
+    static const int32_t s_period_min_us  = 6000;
+    static const int32_t s_period_max_us  = 10000;
+
+    static int32_t s_integral = 0; // Sum of errors, bins
+
+    int32_t error     = s_target_bins - tension_bins;
+    int32_t integral  = s_integral + error;
+
+    int32_t p_us      = error / s_kp_div;
+    int32_t i_us      = integral / s_ki_div;
+    int32_t period_us = s_period_base_us - (p_us + i_us);
+
+    // Anti-windup: freeze the integral while the output is saturated
+    if (period_us >= s_period_min_us && period_us <= s_period_max_us) {
+        s_integral = integral;
+    }
+
+    LOG_DEBUGF("v=%d e=%d p=%d i=%d period=%d", tension_bins, error, p_us, i_us, period_us);
+    return period_us;
 }

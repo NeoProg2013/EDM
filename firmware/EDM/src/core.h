@@ -12,7 +12,12 @@
 #include <cstdarg>
 #include <cstdio>
 #include <variant>
+#include <iterator>
+#include <utility>
 #include "SEGGER_RTT.h"
+
+#define rcast reinterpret_cast
+#define scast static_cast
 
 #define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
 #define BUILD_UINT16(msb, lsb)   (((uint16_t)(msb) << 8) | (uint8_t)(lsb))

@@ -1,4 +1,5 @@
 #include "reprap.h"
+#include "core.h"
 #include "usart2.h"
 #include "utils.h"
 
@@ -19,10 +20,11 @@ static int32_t  g_last_line        = 0;         // last accepted line number
 using cmd_code_t = std::pair<char, uint32_t>;
 
 struct params_t {
-    std::optional<float> x   { };
-    std::optional<float> y   { };
-    std::optional<float> f   { };
-    std::optional<int32_t> n { };
+    std::optional<float>    x { }; // X coordinate or relative offset in mm
+    std::optional<float>    y { }; // Y coordinate or relative offset in mm
+    std::optional<float>    f { }; // Feed rate in mm/min (parsed but ignored)
+    std::optional<int32_t>  n { }; // Line number for M110
+    std::optional<uint32_t> p { }; // Logical digital output number for M64/M65
 };
 
 
@@ -134,6 +136,14 @@ static bool parse_params(std::string_view v, params_t& params) {
             params.n = value.value();
             continue;
         }
+        else if (param_name == 'P') {
+            std::optional<int32_t> value = utils::parse_int32(v);
+            if (!value.has_value()) {
+                return false;
+            }
+            params.p = value.value();
+            continue;
+        }
 
         // Parse float params value
         std::optional<float> value = utils::parse_float(v);
@@ -151,7 +161,7 @@ static bool parse_params(std::string_view v, params_t& params) {
 }
 
 /// ***************************************************************************
-/// @brief  Dispatch a G-code command other than M110; parse parameters only for XY commands
+/// @brief  Dispatch a G-code command other than M110
 /// @param  code: command letter and number
 /// @param  v: line after the command code
 /// @param  input: machine state
@@ -261,6 +271,25 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     else if (code == cmd_code_t { 'M', 9 }) {
         LOG_DEBUG("recv M9 cmd");
         set_pending(cmd_t::CMD_PUMP_OFF);
+    }
+    // M64/M65 - Turn wire supply (P0) or take-up (P1) on/off.
+    else if (code == cmd_code_t { 'M', 64 } || code == cmd_code_t { 'M', 65 }) {
+        params_t params;
+        if (!parse_params(v, params) || !params.p.has_value()) {
+            return false;
+        }
+
+        if (params.p.value() == 0) { // P0
+            code.second == 64 ? LOG_DEBUG("recv M64 P0 cmd") : LOG_DEBUG("recv M65 P0 cmd");
+            set_pending(code.second == 64 ? cmd_t::CMD_WIRE_SUPPLY_ON : cmd_t::CMD_WIRE_SUPPLY_OFF);
+        }
+        else if (params.p.value() == 1) { // P1
+            code.second == 64 ? LOG_DEBUG("recv M64 P1 cmd") : LOG_DEBUG("recv M65 P1 cmd");
+            set_pending(code.second == 64 ? cmd_t::CMD_WIRE_TAKEUP_ON : cmd_t::CMD_WIRE_TAKEUP_OFF);
+        }
+        else { // Unknown digital pin
+            return false;
+        }
     }
     // M105 - Return a dummy temperature reading for host compatibility.
     else if (code == cmd_code_t { 'M', 105 }) {

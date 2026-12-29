@@ -29,7 +29,7 @@ static volatile uint32_t g_is_sc_counter     = 0;
 
 // Pulse generator
 static TIM_HandleTypeDef g_spark_htim2 = {0};
-static uint16_t g_spark_t1_us = 3;
+static uint16_t g_spark_t1_us = 4;
 static uint16_t g_spark_t0_us = 300;
 
 // Debug
@@ -262,7 +262,7 @@ extern "C" void TIM8_CC_IRQHandler(void) {
         // low_ns < 2000 - for 3 us T1
         // low_ns < 1000 - for 1 us T1
         static uint32_t s_arc_last_time_ms = 0;
-        if ((g_spark_t1_us == 1 && low_ns < 1000) || (g_spark_t1_us == 3 && low_ns < 2000)) {
+        if ((g_spark_t1_us == 1 && low_ns < 1000) || (g_spark_t1_us == 3 && low_ns < 2000) || (g_spark_t1_us == 4 && low_ns < 4000)) {
             if (!g_is_spark_active) {
                 LOG_DEBUG("SPARK!");
             }
@@ -270,7 +270,7 @@ extern "C" void TIM8_CC_IRQHandler(void) {
             g_is_spark_active = true;
             g_is_erosion_active = true;
         } else {
-            if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
+            if (HAL_GetTick() - s_arc_last_time_ms > 500) {
                 if (g_is_spark_active) {
                     LOG_DEBUG("NO SPARK!");
                 }

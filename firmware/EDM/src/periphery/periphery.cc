@@ -16,10 +16,10 @@
 #define WIRE_TAKEUP_GND_PIN         (GPIO_PIN_12)
 #define WIRE_TAKEUP_GND_PORT        (GPIOE)
 
-#define PUMP_PWM_PERIOD_US          (1000) // 1 kHz
-#define PUMP_PWM_PULSE_US           (2)    // Pump power: ON time per period
-#define WIRE_SUPPLY_PWM_PULSE_US    (10)   // Fresh wire spool motor power (light pretension): ON time per period
-#define WIRE_TAKEUP_PWM_PULSE_US    (10)   // Used wire take-up motor power: ON time per period
+#define PUMP_PWM_FREQUENCY_HZ       (500)  // TIM1 frequency shared by all three PWM channels
+#define PUMP_PWM_PULSE_US           (500)  // Pump power: ON time per period
+#define WIRE_SUPPLY_PWM_PULSE_US    (7)   // Fresh wire spool motor power (light pretension): ON time per period
+#define WIRE_TAKEUP_PWM_PULSE_US    (7)   // Used wire take-up motor power: ON time per period
 
 
 static TIM_HandleTypeDef g_htim1 = {0};
@@ -30,7 +30,7 @@ void periphery_init() {
     g_htim1.Instance               = TIM1;
     g_htim1.Init.Prescaler         = 167; // one tick = 1 us
     g_htim1.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    g_htim1.Init.Period            = 1000 - 1; // 1 kHz
+    g_htim1.Init.Period            = 1000000 / PUMP_PWM_FREQUENCY_HZ - 1;
     g_htim1.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
     g_htim1.Init.RepetitionCounter = 0;
     g_htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;

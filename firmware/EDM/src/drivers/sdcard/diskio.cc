@@ -1,8 +1,7 @@
+#include "core.h"
 #include "ff.h"
 #include "diskio.h"
 #include "spi2.h"
-#include "stm32f4xx_hal.h"
-#include <string.h>
 
 #if !FF_FS_READONLY || FF_MIN_SS != 512 || FF_MAX_SS != 512 || FF_LBA64
 #error "SD disk I/O requires read-only FatFs with 512-byte sectors and 32-bit LBA"
@@ -29,7 +28,7 @@ static bool g_block_addressing = false;
 
 
 static bool read_bytes(uint8_t* data, uint16_t size) {
-    memset(data, 0xFF, size); // Keep MOSI high while reading
+    std::memset(data, 0xFF, size); // Keep MOSI high while reading
     return spi2_exchange(data, size);
 }
 

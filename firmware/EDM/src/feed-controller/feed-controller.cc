@@ -258,6 +258,6 @@ static int32_t tension_pi_regulator(int32_t tension_bins) {
         s_integral = integral;
     }
 
-    LOG_DEBUGF("v=%d e=%d p=%d i=%d period=%d", tension_bins, error, p_us, i_us, period_us);
+    // LOG_DEBUGF("v=%d e=%d p=%d i=%d period=%d", tension_bins, error, p_us, i_us, period_us);
     return period_us;
 }

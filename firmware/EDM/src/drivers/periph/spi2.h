@@ -1,7 +1,6 @@
 #ifndef SPI2_H
 #define SPI2_H
-#include <stdbool.h>
-#include <stdint.h>
+#include "core.h"
 
 /// ***************************************************************************
 /// @brief Initialize SPI

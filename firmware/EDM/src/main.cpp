@@ -17,7 +17,7 @@ motion_controller_t motion_controller;
 
 static ring_buffer_t<cmd_t, 64> g_cmd_queue;
 static bool g_is_queue_motion = false;     // active motion was started from queue
-static bool g_is_paused = true;
+static bool g_is_paused = false;
 
 
 static void system_clock_init() {
@@ -72,12 +72,12 @@ static void system_clock_init() {
 /// @brief  Start wire tension control and pulse generator
 /// ***************************************************************************
 static void erosion_start() {
-    // motion_controller.set_slow_mode();
-    tension_start();
-    // periphery_pump_on();
+    motion_controller.set_slow_mode();
+    periphery_pump_on();
     // periphery_wire_supply_on();
     // periphery_wire_takeup_on();
-    // pulse_generator_start();
+    pulse_generator_start();
+    tension_start();
 }
 
 /// ***************************************************************************

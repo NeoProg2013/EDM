@@ -1,6 +1,6 @@
 #ifndef _SPI1_H_
 #define	_SPI1_H_
-#include <stdint.h>
+#include "core.h"
 
 /// ***************************************************************************
 /// @brief Initialize SPI

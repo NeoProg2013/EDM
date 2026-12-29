@@ -1,6 +1,6 @@
 #ifndef _ILI9225_H_
 #define	_ILI9225_H_
-#include <stdint.h>
+#include "core.h"
 
 #ifdef	__cplusplus
 extern "C" {

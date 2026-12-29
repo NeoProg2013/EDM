@@ -2,9 +2,6 @@
 #include "spi1.h"
 #include "ILI9225.h"
 
-#define rcast reinterpret_cast
-#define scast static_cast
-
 // Display configuration
 #define LANDSCAPE                      (0)
 

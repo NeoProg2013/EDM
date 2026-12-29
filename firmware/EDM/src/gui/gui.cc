@@ -29,6 +29,10 @@ static bool g_need_page_init = true;
 
 
 
+/// ***************************************************************************
+/// @brief  Draw part of the EDM status page
+/// @param  data: current machine values to display
+/// ***************************************************************************
 static void draw_page_edm_status(const gui_input_t& data) {
     static uint32_t s_call_counter = 0;
     static char itoa_buffer[16];
@@ -239,6 +243,9 @@ static void draw_page_edm_status(const gui_input_t& data) {
     s_call_counter = 0;
 }
 
+/// ***************************************************************************
+/// @brief  Draw part of the main menu and show the current selection
+/// ***************************************************************************
 static void draw_page_menu() {
     static uint32_t s_call_counter = 0;
     ++s_call_counter;
@@ -264,6 +271,10 @@ static void draw_page_menu() {
     s_call_counter = 0;
 }
 
+/// ***************************************************************************
+/// @brief  Clear the display and select a page for the next draw
+/// @param  new_page: page to select
+/// ***************************************************************************
 static void switch_page(ui_page_t new_page) {
     ili9225_clear();
     g_page = new_page;
@@ -273,6 +284,9 @@ static void switch_page(ui_page_t new_page) {
 
 
 
+/// ***************************************************************************
+/// @brief  Initialize the keyboard and display and set the default text style
+/// ***************************************************************************
 void gui_init() {
     keyboard_init();
 
@@ -282,6 +296,11 @@ void gui_init() {
     ili9225_set_bg_color(ILI9225_COLOR_BLACK);
 }
 
+/// ***************************************************************************
+/// @brief  Draw one display update or process keyboard input
+/// @param  input: current machine values for the status page
+/// @return GUI command, or CMD_NONE if no action was requested
+/// ***************************************************************************
 gui_output_t gui_process(const gui_input_t& input) {
     gui_output_t output = {};
 

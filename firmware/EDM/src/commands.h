@@ -38,6 +38,8 @@ struct cmd_t {
 
     /// ***************************************************************************
     /// @brief  Get command payload. Wrong payload type is a programmer error
+    /// @tparam T: expected payload type
+    /// @return Reference to the payload, valid while it remains in this command
     /// ***************************************************************************
     template<typename T>
     const T& get() const {

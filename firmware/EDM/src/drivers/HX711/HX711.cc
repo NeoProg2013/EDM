@@ -1,5 +1,13 @@
 #include "HX711.h"
 
+/// ***************************************************************************
+/// @brief  Configure the HX711 pins and select the gain for the next read
+/// @param  dout_port: GPIO port for the HX711 data output
+/// @param  dout_pin: GPIO pin mask for the HX711 data output
+/// @param  sck_port: GPIO port for the HX711 clock input
+/// @param  sck_pin: GPIO pin mask for the HX711 clock input
+/// @param  gain: 64 or 128 for channel A, or 32 for channel B; default is 128
+/// ***************************************************************************
 void hx711_t::begin(GPIO_TypeDef* dout_port, uint16_t dout_pin, GPIO_TypeDef* sck_port, uint16_t sck_pin, uint8_t gain) {
 	m_dout_port = dout_port;
     m_dout_pin  = dout_pin;
@@ -23,10 +31,19 @@ void hx711_t::begin(GPIO_TypeDef* dout_port, uint16_t dout_pin, GPIO_TypeDef* sc
 	set_gain(gain);
 }
 
+/// ***************************************************************************
+/// @brief  Check the HX711 data-ready signal with the serial clock low
+/// @return True if DOUT is low and a reading is ready
+/// ***************************************************************************
 bool hx711_t::is_ready() {
 	return HAL_GPIO_ReadPin(m_dout_port, m_dout_pin) == GPIO_PIN_RESET;
 }
 
+/// ***************************************************************************
+/// @brief  Select the channel and gain that read() sends to the HX711
+/// @param  gain: 64 or 128 for channel A, or 32 for channel B
+/// @note   The new gain applies to conversions after the next read
+/// ***************************************************************************
 void hx711_t::set_gain(uint8_t gain) {
 	switch (gain) {
 	case 128: // channel A, gain factor 128
@@ -41,6 +58,13 @@ void hx711_t::set_gain(uint8_t gain) {
 	}
 }
 
+/// ***************************************************************************
+/// @brief  Read the current conversion and set the channel and gain for the next one
+/// @return Signed ADC reading in counts, minus the tare offset
+/// @note   Call after is_ready() returns true and with interrupts enabled
+///         This function disables interrupts during the transfer and then enables them
+/// @thread main
+/// ***************************************************************************
 int32_t hx711_t::read() {
 	// Protect the read sequence from system interrupts.  If an interrupt occurs during
 	// the time the PD_SCK signal is high it will stretch the length of the clock pulse.
@@ -97,6 +121,10 @@ int32_t hx711_t::read() {
 	return static_cast<int32_t>(value) - m_offset;
 }
 
+/// ***************************************************************************
+/// @brief  Set the tare offset for future readings
+/// @param  offset: value in ADC counts to subtract from each reading
+/// ***************************************************************************
 void hx711_t::set_offset(int32_t offset) {
 	m_offset = offset;
 }

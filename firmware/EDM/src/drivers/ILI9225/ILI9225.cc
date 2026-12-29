@@ -293,6 +293,12 @@ static uint16_t g_cur_bg_color = ILI9225_COLOR_BLACK;
 static const ili9225_font_t* g_cur_font = ili9225_font_terminal6x8;
 
 
+/// ***************************************************************************
+/// @brief  Get a glyph record from the font data
+/// @param  font: non-null pointer to the font with its glyph records
+/// @param  glyph_index: zero-based index less than the number of glyphs
+/// @return Pointer to the glyph record, valid while the font data remains valid
+/// ***************************************************************************
 static const glyph_t* lcd_get_glyph(const ili9225_font_t* font, uint8_t glyph_index) {
     const uint8_t* font_data = rcast<const uint8_t*>(font);
     return rcast<const glyph_t*>(font_data + sizeof(ili9225_font_t) + (scast<uint16_t>(glyph_index) * font->glyph_size));
@@ -440,10 +446,10 @@ static void lcd_init_command_list() {
 /// @brief  Draw one character using the specified font
 /// @param  [in] x: left coordinate of the character cell
 /// @param  [in] y: top coordinate of the character cell
-/// @param  [in] c: character to render
+/// @param  [in] glyph: non-null pointer to the glyph to draw
+/// @param  [in] font: font header view with inline glyph data
 /// @param  [in] color: foreground RGB565 color
 /// @param  [in] bg_color: background RGB565 color
-/// @param  [in] font: font header view with inline glyph data
 /// @note   Preserves the background by writing all pixels of the glyph cell
 /// **************************************************************************
 static void lcd_draw_char(int x, int y, const glyph_t* glyph, const ili9225_font_t* font, uint16_t color, uint16_t bg_color) {
@@ -586,7 +592,7 @@ void ili9225_fill_rectangle(int x1, int y1, int x2, int y2, uint16_t color) {
 }
 
 /// **************************************************************************
-/// @brief  Draw a string with the specified font
+/// @brief  Draw a string with the current font
 /// @param  [in] x: left coordinate of the first character
 /// @param  [in] y: top coordinate of the first character
 /// @param  [in] color: foreground RGB565 color
@@ -631,7 +637,7 @@ void ili9225_set_font(const ili9225_font_t* font) {
 }
 
 /// **************************************************************************
-/// @brief  Set backgound color for all strings
+/// @brief  Set the background color for all strings
 /// @param  [in] bg_color: background RGB565 color
 /// **************************************************************************
 void ili9225_set_bg_color(uint16_t bg_color) {
@@ -640,8 +646,9 @@ void ili9225_set_bg_color(uint16_t bg_color) {
 
 /// **************************************************************************
 /// @brief  Draw a 1px horizontal line as a filled rectangle
-/// @param  [in] x1, y1: start of line
-/// @param  [in] w: line width in pixels
+/// @param  [in] x1: starting X coordinate in pixels
+/// @param  [in] y1: starting Y coordinate in pixels
+/// @param  [in] w: horizontal offset to the end of the line in pixels
 /// @param  [in] color: line color
 /// **************************************************************************
 void ili9225_draw_hline(int x1, int y1, int w, uint16_t color) {
@@ -650,14 +657,19 @@ void ili9225_draw_hline(int x1, int y1, int w, uint16_t color) {
 
 /// **************************************************************************
 /// @brief  Draw a 1px vertical line as a filled rectangle
-/// @param  [in] x1, y1: start of line
-/// @param  [in] w: line height in pixels
+/// @param  [in] x1: starting X coordinate in pixels
+/// @param  [in] y1: starting Y coordinate in pixels
+/// @param  [in] h: vertical offset to the end of the line in pixels
 /// @param  [in] color: line color
 /// **************************************************************************
 void ili9225_draw_vline(int x1, int y1, int h, uint16_t color) {
     ili9225_fill_rectangle(x1, y1, x1, y1 + h, color);
 }
 
+/// ***************************************************************************
+/// @brief  Get the display width for the configured orientation
+/// @return Width in pixels
+/// ***************************************************************************
 uint16_t get_max_x() {
     if (LANDSCAPE) {
         return ILI9225_HEIGHT;
@@ -665,6 +677,10 @@ uint16_t get_max_x() {
     return ILI9225_WIDTH;
 }
 
+/// ***************************************************************************
+/// @brief  Get the display height for the configured orientation
+/// @return Height in pixels
+/// ***************************************************************************
 uint16_t get_max_y() {
     if (LANDSCAPE) {
         return ILI9225_WIDTH;

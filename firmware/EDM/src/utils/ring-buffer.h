@@ -62,15 +62,37 @@ public:
         return true;
     }
 
+    /// ***************************************************************************
+    /// @brief  Empty the queue without overwriting the backing storage
+    /// ***************************************************************************
     void clear() {
         m_size = 0;
         m_head = 0;
         m_tail = 0;
     }
 
+    /// ***************************************************************************
+    /// @brief  Get the number of queued items
+    /// @return Number of occupied slots
+    /// ***************************************************************************
     uint32_t get_size() const { return m_size;      }
+
+    /// ***************************************************************************
+    /// @brief  Get the remaining queue capacity
+    /// @return Number of free slots
+    /// ***************************************************************************
     uint32_t get_free() const { return N - m_size;  }
+
+    /// ***************************************************************************
+    /// @brief  Check whether the queue has an item to remove
+    /// @return True if no items are queued
+    /// ***************************************************************************
     bool     is_empty() const { return m_size == 0; }
+
+    /// ***************************************************************************
+    /// @brief  Check whether the queue has room for more items
+    /// @return True if all slots are occupied
+    /// ***************************************************************************
     bool     is_full()  const { return m_size == N; }
 };
 

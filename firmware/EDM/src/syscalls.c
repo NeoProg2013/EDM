@@ -8,6 +8,12 @@ extern int errno;
 extern "C" {
 #endif
 
+/// ***************************************************************************
+/// @brief  Provide newlib syscall stubs without filesystem, terminal, or process I/O
+/// @note   Read returns EOF; write discards data and reports all bytes written
+///         Seek returns zero; stat and isatty report a character terminal
+///         Close fails; getpid returns 1; kill fails with EINVAL
+/// ***************************************************************************
 int _close(int file) { return -1; }
 int _lseek(int file, int ptr, int dir) { return 0; }
 int _read(int file, char *ptr, int len) { return 0; }

@@ -24,9 +24,37 @@ typedef enum {
 
 /*---------------------------------------*/
 /* Prototypes for disk control functions */
+/// ***************************************************************************
+/// @brief  Initialize the SD card in SPI mode
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @return STA_OK on success or STA_NOINIT on failure
+/// ***************************************************************************
 DSTATUS disk_initialize(BYTE pdrv);
+
+/// ***************************************************************************
+/// @brief  Get the cached SD card status
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @return STA_OK if the driver marks the card ready, STA_NOINIT otherwise
+/// ***************************************************************************
 DSTATUS disk_status(BYTE pdrv);
+
+/// ***************************************************************************
+/// @brief  Read consecutive 512-byte sectors from the SD card
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @param  buff: writable buffer for all requested sectors
+/// @param  sector: first logical sector number
+/// @param  count: number of sectors to read, at least one
+/// @return RES_OK on success, RES_NOTRDY if not ready, or RES_ERROR on read failure
+/// ***************************************************************************
 DRESULT disk_read(BYTE pdrv, BYTE* buff, LBA_t sector, UINT count);
+
+/// ***************************************************************************
+/// @brief  Handle CTRL_SYNC for the read-only SD card without writing data
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @param  cmd: FatFs control command; only CTRL_SYNC is supported
+/// @param  buff: command buffer, ignored and can be null
+/// @return RES_OK if ready, RES_NOTRDY if not ready, or RES_PARERR for other commands
+/// ***************************************************************************
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void* buff);
 
 

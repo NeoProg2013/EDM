@@ -41,10 +41,17 @@ public:
     /// ***************************************************************************
     void process();
 
+    /// ***************************************************************************
+    /// @brief  Select fast STEP timing for both axes
+    /// ***************************************************************************
     void set_fast_mode() { 
         m_x_axis.set_fast_mode();
         m_y_axis.set_fast_mode();
     }
+
+    /// ***************************************************************************
+    /// @brief  Select slow STEP timing for both axes
+    /// ***************************************************************************
     void set_slow_mode() { 
         m_x_axis.set_slow_mode();
         m_y_axis.set_slow_mode();
@@ -70,7 +77,7 @@ public:
     void abort();
 
     /// ***************************************************************************
-    /// @brief  Lock / unlock motion progression and prevent issuing new steps
+    /// @brief  Prevent the controller from issuing new steps without canceling the move
     /// ***************************************************************************
     void lock()   { 
         if (!m_is_locked) {
@@ -78,12 +85,21 @@ public:
         }
         m_is_locked = true;
     }
+
+    /// ***************************************************************************
+    /// @brief  Allow the controller to issue steps again
+    /// ***************************************************************************
     void unlock() {
         if (m_is_locked) {
             LOG_DEBUG("motion unlock");
         }
         m_is_locked = false;
     }
+
+    /// ***************************************************************************
+    /// @brief  Check the motion lock
+    /// @return True if the controller cannot issue new steps because it is locked
+    /// ***************************************************************************
     bool is_locked() const { return m_is_locked; }
 
     /// ***************************************************************************
@@ -94,18 +110,21 @@ public:
 
     /// ***************************************************************************
     /// @brief  Get last commanded position in mm (base for relative moves)
+    /// @return Last commanded coordinate for the selected axis in mm
     /// ***************************************************************************
     float get_target_x_mm() const { return m_target_x_mm; }
     float get_target_y_mm() const { return m_target_y_mm; }
 
     /// ***************************************************************************
     /// @brief  Get actual position in mm
+    /// @return Current coordinate for the selected axis in mm
     /// ***************************************************************************
     float get_x_mm() const { return steps_to_mm(m_x_axis.get_position()); }
     float get_y_mm() const { return steps_to_mm(m_y_axis.get_position()); }
 
     /// ***************************************************************************
     /// @brief  Get actual position in steps
+    /// @return Current coordinate for the selected axis in steps
     /// ***************************************************************************
     int32_t get_x_steps() const { return m_x_axis.get_position(); }
     int32_t get_y_steps() const { return m_y_axis.get_position(); }
@@ -113,11 +132,15 @@ public:
 protected:
     /// ***************************************************************************
     /// @brief  Convert mm to steps (rounded to the nearest step)
+    /// @param  mm: coordinate in mm that converts to an int32_t step count
+    /// @return Coordinate in steps, rounded to the nearest step
     /// ***************************************************************************
     static int32_t mm_to_steps(float mm) { return lroundf(mm * STEPS_PER_MM); }
 
     /// ***************************************************************************
     /// @brief  Convert steps to mm
+    /// @param  steps: coordinate in steps
+    /// @return Coordinate in mm
     /// ***************************************************************************
     static float steps_to_mm(int32_t steps) { return static_cast<float>(steps) / STEPS_PER_MM; }
 };

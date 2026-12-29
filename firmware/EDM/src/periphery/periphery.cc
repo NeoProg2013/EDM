@@ -25,6 +25,9 @@
 static TIM_HandleTypeDef g_htim1 = {0};
 
 
+/// ***************************************************************************
+/// @brief  Configure TIM1 PWM for the pump and wire motors with outputs off
+/// ***************************************************************************
 void periphery_init() {
     // TIM1 runs at twice the APB2 clock (2 * 84 MHz).
     g_htim1.Instance               = TIM1;
@@ -108,7 +111,9 @@ void periphery_init() {
 }
 
 /// ***************************************************************************
-/// @brief  Force pump and wire motor pins low and stop timer. Called from HardFault
+/// @brief  Force the pump and wire motor outputs low and stop TIM1
+/// @note   Call only from the HardFault handler after it disables interrupts
+/// @thread isr
 /// ***************************************************************************
 void periphery_hardfault_shutdown() {
     // Pump and wire motor pins: AF (TIM1_CH1/CH2/CH3) -> GPIO output low
@@ -140,38 +145,68 @@ void periphery_hardfault_shutdown() {
     TIM1->CR1  &= ~TIM_CR1_CEN;
 }
 
+/// ***************************************************************************
+/// @brief  Set the pump PWM to its operating pulse width
+/// ***************************************************************************
 void periphery_pump_on() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_3, PUMP_PWM_PULSE_US);
 }
 
+/// ***************************************************************************
+/// @brief  Set the pump PWM pulse width to zero
+/// ***************************************************************************
 void periphery_pump_off() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_3, 0);
 }
 
+/// ***************************************************************************
+/// @brief  Check the commanded pump state
+/// @return True if the pump PWM compare value is nonzero
+/// ***************************************************************************
 bool periphery_pump_is_on() {
     return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_3) != 0;
 }
 
+/// ***************************************************************************
+/// @brief  Set the wire supply motor PWM to its operating pulse width
+/// ***************************************************************************
 void periphery_wire_supply_on() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_1, WIRE_SUPPLY_PWM_PULSE_US);
 }
 
+/// ***************************************************************************
+/// @brief  Set the wire supply motor PWM pulse width to zero
+/// ***************************************************************************
 void periphery_wire_supply_off() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_1, 0);
 }
 
+/// ***************************************************************************
+/// @brief  Check the commanded wire supply motor state
+/// @return True if the wire supply motor PWM compare value is nonzero
+/// ***************************************************************************
 bool periphery_wire_supply_is_on() {
     return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_1) != 0;
 }
 
+/// ***************************************************************************
+/// @brief  Set the wire take-up motor PWM to its operating pulse width
+/// ***************************************************************************
 void periphery_wire_takeup_on() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_2, WIRE_TAKEUP_PWM_PULSE_US);
 }
 
+/// ***************************************************************************
+/// @brief  Set the wire take-up motor PWM pulse width to zero
+/// ***************************************************************************
 void periphery_wire_takeup_off() {
     __HAL_TIM_SET_COMPARE(&g_htim1, TIM_CHANNEL_2, 0);
 }
 
+/// ***************************************************************************
+/// @brief  Check the commanded wire take-up motor state
+/// @return True if the wire take-up motor PWM compare value is nonzero
+/// ***************************************************************************
 bool periphery_wire_takeup_is_on() {
     return __HAL_TIM_GET_COMPARE(&g_htim1, TIM_CHANNEL_2) != 0;
 }

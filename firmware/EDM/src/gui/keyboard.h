@@ -11,7 +11,15 @@ struct keyboard_state_t {
     bool btn_up         { };
 };
 
+/// ***************************************************************************
+/// @brief  Configure the active-low keyboard inputs with pull-ups
+/// ***************************************************************************
 void keyboard_init();
+
+/// ***************************************************************************
+/// @brief  Poll all buttons and apply the debounce interval
+/// @return Debounced button states, with true for a pressed button
+/// ***************************************************************************
 keyboard_state_t keyboard_process();
 
 #endif // KEYBOARD_H

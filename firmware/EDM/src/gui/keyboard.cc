@@ -32,6 +32,9 @@ static void update_button_state(button_t* btn);
 
 //
 // external API
+/// ***************************************************************************
+/// @brief  Configure the active-low keyboard inputs with pull-ups
+/// ***************************************************************************
 void keyboard_init() {
     for (button_t& b : g_buttons) {
         GPIO_InitTypeDef gpio = {0};
@@ -43,6 +46,10 @@ void keyboard_init() {
     }
 }
 
+/// ***************************************************************************
+/// @brief  Poll all buttons and apply the debounce interval
+/// @return Debounced button states, with true for a pressed button
+/// ***************************************************************************
 keyboard_state_t keyboard_process() {
     for (button_t& b : g_buttons) {
         update_button_state(&b);
@@ -61,6 +68,10 @@ keyboard_state_t keyboard_process() {
 
 //
 // static AP impl
+/// ***************************************************************************
+/// @brief  Accept a button level after it has been stable for more than 50 ms
+/// @param  btn: non-null pointer to the button and its debounce state
+/// ***************************************************************************
 static void update_button_state(button_t* btn) {
     // Read GPIO state
     uint8_t gpio_state = HAL_GPIO_ReadPin(btn->gpio_port, btn->gpio_pin);

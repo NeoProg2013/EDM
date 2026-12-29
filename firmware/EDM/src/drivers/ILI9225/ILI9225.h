@@ -85,11 +85,11 @@ void ili9225_clear(void);
 void ili9225_fill_rectangle(int x1, int y1, int x2, int y2, uint16_t color);
 
 /// **************************************************************************
-/// @brief  Draw a string with the specified font
+/// @brief  Draw a string with the current font
 /// @param  [in] x: left coordinate of the first character
 /// @param  [in] y: top coordinate of the first character
+/// @param  [in] color: foreground RGB565 color
 /// @param  [in] str: null-terminated string to render
-/// @param  [in] font: font header view with inline glyph data
 /// @param  [in] min_len: minimum number of character cells to draw
 /// **************************************************************************
 void ili9225_draw_string(int x, int y, uint16_t color, const char* str, uint8_t min_len = 0);
@@ -101,28 +101,39 @@ void ili9225_draw_string(int x, int y, uint16_t color, const char* str, uint8_t 
 void ili9225_set_font(const ili9225_font_t* font);
 
 /// **************************************************************************
-/// @brief  Set backgound color for all strings
+/// @brief  Set the background color for all strings
 /// @param  [in] bg_color: background RGB565 color
 /// **************************************************************************
 void ili9225_set_bg_color(uint16_t bg_color);
 
 /// **************************************************************************
 /// @brief  Draw a 1px horizontal line as a filled rectangle
-/// @param  [in] x1, y1: start of line
-/// @param  [in] w: line width in pixels
+/// @param  [in] x1: starting X coordinate in pixels
+/// @param  [in] y1: starting Y coordinate in pixels
+/// @param  [in] w: horizontal offset to the end of the line in pixels
 /// @param  [in] color: line color
 /// **************************************************************************
 void ili9225_draw_hline(int x1, int y1, int w, uint16_t color);
 
 /// **************************************************************************
 /// @brief  Draw a 1px vertical line as a filled rectangle
-/// @param  [in] x1, y1: start of line
-/// @param  [in] w: line height in pixels
+/// @param  [in] x1: starting X coordinate in pixels
+/// @param  [in] y1: starting Y coordinate in pixels
+/// @param  [in] h: vertical offset to the end of the line in pixels
 /// @param  [in] color: line color
 /// **************************************************************************
 void ili9225_draw_vline(int x1, int y1, int h, uint16_t color);
 
+/// ***************************************************************************
+/// @brief  Get the display width for the configured orientation
+/// @return Width in pixels
+/// ***************************************************************************
 uint16_t get_max_x();
+
+/// ***************************************************************************
+/// @brief  Get the display height for the configured orientation
+/// @return Height in pixels
+/// ***************************************************************************
 uint16_t get_max_y();
 
 #ifdef	__cplusplus

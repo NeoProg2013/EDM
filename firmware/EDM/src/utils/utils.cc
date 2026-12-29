@@ -3,7 +3,7 @@
 
 /// ***************************************************************************
 /// @brief  Parse signed 32-bit integer from the line head
-/// @param  line: remaining input line, advanced on success
+/// @param  v: remaining input line, advanced on success
 /// @return parsed value or empty optional on failure
 /// ***************************************************************************
 std::optional<int32_t> utils::parse_int32(std::string_view& v) {
@@ -31,7 +31,7 @@ std::optional<int32_t> utils::parse_int32(std::string_view& v) {
 
 /// ***************************************************************************
 /// @brief  Parse unsigned 32-bit integer from the line head
-/// @param  line: remaining input line, advanced on success
+/// @param  v: remaining input line, advanced on success
 /// @return parsed value or empty optional on failure
 /// ***************************************************************************
 std::optional<uint32_t> utils::parse_uint32(std::string_view& v) {

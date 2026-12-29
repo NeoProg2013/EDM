@@ -27,11 +27,22 @@ static bool g_block_addressing = false;
 
 
 
+/// ***************************************************************************
+/// @brief  Receive bytes over SPI2 while sending 0xFF
+/// @param  data: writable buffer for all received bytes
+/// @param  size: number of bytes to receive
+/// @return True if the SPI transfer succeeds
+/// ***************************************************************************
 static bool read_bytes(uint8_t* data, uint16_t size) {
     std::memset(data, 0xFF, size); // Keep MOSI high while reading
     return spi2_exchange(data, size);
 }
 
+/// ***************************************************************************
+/// @brief  Poll the selected card until it returns the idle byte
+/// @param  timeout_ms: maximum polling interval in milliseconds
+/// @return True if the card returns 0xFF, false on timeout or SPI failure
+/// ***************************************************************************
 static bool wait_ready(uint32_t timeout_ms) {
     uint32_t start = HAL_GetTick();
 
@@ -48,12 +59,23 @@ static bool wait_ready(uint32_t timeout_ms) {
     return false;
 }
 
+/// ***************************************************************************
+/// @brief  Deselect the card and send eight more clock pulses
+/// @return True if the final SPI transfer succeeds
+/// ***************************************************************************
 static bool release_card(void) {
     uint8_t dummy = 0;
     spi2_deselect();
     return read_bytes(&dummy, 1);
 }
 
+/// ***************************************************************************
+/// @brief  Send an SD command and read its first response byte
+/// @param  cmd: command number, with bit 7 set for an application command
+/// @param  arg: 32-bit command argument, sent most significant byte first
+/// @return R1 response, or 0xFF if the transfer fails or no response arrives
+/// @note   CMD12 continues the active transaction without changing chip select
+/// ***************************************************************************
 static uint8_t send_cmd(uint8_t cmd, uint32_t arg) {
     if (cmd & 0x80) {
         if (uint8_t r1 = send_cmd(CMD55, 0); r1 > 1) {
@@ -101,6 +123,12 @@ static uint8_t send_cmd(uint8_t cmd, uint32_t arg) {
     return 0xFF;
 }
 
+/// ***************************************************************************
+/// @brief  Wait for a data token and read one sector from the selected card
+/// @param  buffer: writable buffer of at least 512 bytes
+/// @return True if the token, data and trailing CRC bytes were received
+/// @note   The CRC bytes are read but not checked
+/// ***************************************************************************
 static bool receive_block(uint8_t* buffer) {
     uint32_t start = HAL_GetTick();
 
@@ -121,6 +149,12 @@ static bool receive_block(uint8_t* buffer) {
     return false;
 }
 
+/// ***************************************************************************
+/// @brief  Repeat the initialization command while the card reports idle
+/// @param  cmd: initialization command number, encoded as for send_cmd()
+/// @param  arg: 32-bit command argument
+/// @return True if the card exits idle, false on error or timeout
+/// ***************************************************************************
 static bool wait_init(uint8_t cmd, uint32_t arg) {
     uint32_t start = HAL_GetTick();
 
@@ -137,6 +171,11 @@ static bool wait_init(uint8_t cmd, uint32_t arg) {
     return false;
 }
 
+/// ***************************************************************************
+/// @brief  Start the card in SPI mode and determine the sector addressing mode
+/// @return True if the card accepts 512-byte sector reads
+/// @note   The caller must deselect the card after this function returns
+/// ***************************************************************************
 static bool init_card(void) {
     uint8_t response[4] = {};
     uint8_t clocks[10] = {};
@@ -167,6 +206,10 @@ static bool init_card(void) {
     return g_block_addressing || send_cmd(CMD16, BLOCK_SIZE) == 0;
 }
 
+/// ***************************************************************************
+/// @brief  Initialize SPI2 and the SD card, then select the fast SPI speed on success
+/// @return True if initialization succeeds and the driver marks the card ready
+/// ***************************************************************************
 static bool sdcard_init(void) {
     g_card_ready = false;
     g_block_addressing = false;
@@ -183,6 +226,13 @@ static bool sdcard_init(void) {
     return g_card_ready;
 }
 
+/// ***************************************************************************
+/// @brief  Read consecutive sectors and release the card when the transfer ends
+/// @param  buffer: writable buffer of at least count times 512 bytes
+/// @param  lba: first logical sector number
+/// @param  count: number of sectors, at least one
+/// @return True if the entire transfer succeeds
+/// ***************************************************************************
 static bool sdcard_read_blocks(uint8_t* buffer, uint32_t lba, uint32_t count) {
     if (!g_card_ready || count > SIZE_MAX / BLOCK_SIZE) {
         return false;
@@ -217,14 +267,32 @@ static bool sdcard_read_blocks(uint8_t* buffer, uint32_t lba, uint32_t count) {
 
 //
 // FatFs disk I/O interface
+/// ***************************************************************************
+/// @brief  Get the cached SD card status
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @return STA_OK if the driver marks the card ready, STA_NOINIT otherwise
+/// ***************************************************************************
 DSTATUS disk_status(BYTE) {
     return g_card_ready ? STA_OK : STA_NOINIT;
 }
 
+/// ***************************************************************************
+/// @brief  Initialize the SD card in SPI mode
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @return STA_OK on success or STA_NOINIT on failure
+/// ***************************************************************************
 DSTATUS disk_initialize(BYTE) {
     return sdcard_init() ? STA_OK : STA_NOINIT;
 }
 
+/// ***************************************************************************
+/// @brief  Read consecutive 512-byte sectors from the SD card
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @param  buff: writable buffer for all requested sectors
+/// @param  sector: first logical sector number
+/// @param  count: number of sectors to read, at least one
+/// @return RES_OK on success, RES_NOTRDY if not ready, or RES_ERROR on read failure
+/// ***************************************************************************
 DRESULT disk_read(BYTE, BYTE* buff, LBA_t sector, UINT count) {
     if (!g_card_ready) {
         return RES_NOTRDY;
@@ -232,6 +300,13 @@ DRESULT disk_read(BYTE, BYTE* buff, LBA_t sector, UINT count) {
     return sdcard_read_blocks(buff, sector, count) ? RES_OK : RES_ERROR;
 }
 
+/// ***************************************************************************
+/// @brief  Handle CTRL_SYNC for the read-only SD card without writing data
+/// @param  pdrv: physical drive number, ignored because there is one drive
+/// @param  cmd: FatFs control command; only CTRL_SYNC is supported
+/// @param  buff: command buffer, ignored and can be null
+/// @return RES_OK if ready, RES_NOTRDY if not ready, or RES_PARERR for other commands
+/// ***************************************************************************
 DRESULT disk_ioctl(BYTE, BYTE cmd, void*) {
     if (cmd != CTRL_SYNC) {
         return RES_PARERR;

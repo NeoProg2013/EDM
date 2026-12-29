@@ -18,6 +18,7 @@ void reprap_init();
 
 /// ***************************************************************************
 /// @brief  Return whether the host link is halted
+/// @return True if a host halt is latched
 /// ***************************************************************************
 bool reprap_is_halted();
 

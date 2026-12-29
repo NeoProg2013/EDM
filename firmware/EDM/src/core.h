@@ -29,6 +29,11 @@
 #define LOG_DEBUG(S)         SEGGER_RTT_WriteString(0, S "\r\n")
 #define LOG_DEBUGF(fmt, ...) SEGGER_RTT_printf(0, fmt "\r\n", ##__VA_ARGS__)
 
+/// ***************************************************************************
+/// @brief  Read the HAL tick with microsecond resolution from SysTick
+/// @return Time since startup in microseconds, based on the wrapping HAL tick
+/// @thread main
+/// ***************************************************************************
 extern uint64_t HAL_GetTickUs();
 
 // SYSCLK = 168 MHz 

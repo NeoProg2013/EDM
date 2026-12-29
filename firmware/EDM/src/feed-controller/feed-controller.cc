@@ -38,6 +38,9 @@ static void    update_head_speed();
 static int32_t tension_pi_regulator(int32_t tension_bins);
 
 
+/// ***************************************************************************
+/// @brief  Configure the wire step timers and initialize the tension sensor
+/// ***************************************************************************
 void tension_init() {
     //
     // FEEDER
@@ -131,6 +134,9 @@ void tension_init() {
     // 500g = 850 000
 }
 
+/// ***************************************************************************
+/// @brief  Enable the shared stepper drivers and start feeder and brake pulses
+/// ***************************************************************************
 void tension_start() {
     if (g_is_enabled) {
         return;
@@ -146,6 +152,9 @@ void tension_start() {
     g_is_enabled = true;
 }
 
+/// ***************************************************************************
+/// @brief  Stop feeder and brake pulses without changing the shared driver enable
+/// ***************************************************************************
 void tension_stop() {
     if (!g_is_enabled) {
         return;
@@ -160,7 +169,9 @@ void tension_stop() {
 }
 
 /// ***************************************************************************
-/// @brief  Stop wire feeder/brake and disable all stepper drivers. Called from HardFault
+/// @brief  Stop the wire step timers and disable all stepper drivers
+/// @note   Call only from the HardFault handler after it disables interrupts
+/// @thread isr
 /// ***************************************************************************
 void tension_hardfault_shutdown() {
     TIM3->CR1 &= ~TIM_CR1_CEN;
@@ -168,6 +179,9 @@ void tension_hardfault_shutdown() {
     HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET); // Shared EN: X, Y, feeder, brake
 }
 
+/// ***************************************************************************
+/// @brief  Collect tension samples and update the feeder timing when enabled
+/// ***************************************************************************
 void tension_process() {
     static int32_t s_tension_acc = 0;
     static int32_t s_tension_acc_n = 0;
@@ -209,13 +223,30 @@ void tension_process() {
 
 
 
+/// ***************************************************************************
+/// @brief  Get the configured feeder step period
+/// @return Period setting in microseconds, limited to the uint16_t range
+/// ***************************************************************************
 uint16_t tension_get_feeder_period_us() { return constrain(g_feeder_period_us, 0, UINT16_MAX); }
+
+/// ***************************************************************************
+/// @brief  Get the configured brake step period
+/// @return Period setting in microseconds, limited to the uint16_t range
+/// ***************************************************************************
 uint16_t tension_get_brake_period_us()  { return constrain(g_brake_period_us, 0, UINT16_MAX);  }
+
+/// ***************************************************************************
+/// @brief  Get the latest averaged wire tension
+/// @return Tension in whole grams
+/// ***************************************************************************
 uint16_t tension_get_tension_g()        { return abs(g_tension_bins) / TENSION_SCALE; }
 
 
 
 
+/// ***************************************************************************
+/// @brief  Apply the feeder and brake step periods with a minimum setting of 2 us
+/// ***************************************************************************
 static void update_head_speed() {
     if (g_feeder_period_us < 2) g_feeder_period_us = 2;
     if (g_brake_period_us < 2)  g_brake_period_us  = 2;

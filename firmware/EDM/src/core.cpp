@@ -1,5 +1,10 @@
 #include "core.h"
 
+/// ***************************************************************************
+/// @brief  Read the HAL tick with microsecond resolution from SysTick
+/// @return Time since startup in microseconds, based on the wrapping HAL tick
+/// @thread main
+/// ***************************************************************************
 uint64_t HAL_GetTickUs(void) {
     uint64_t ticks = 0;
     uint64_t value = 0;

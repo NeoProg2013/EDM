@@ -48,6 +48,7 @@ static void send_reply() {
 /// ***************************************************************************
 /// @brief  Append formatted text to the reply buffer
 /// @param  format: printf-like format string
+/// @param  ...: values that match the format specifiers
 /// ***************************************************************************
 __attribute__((format(printf, 1, 2)))
 static void reply(const char* format, ...) {
@@ -92,6 +93,11 @@ static void set_pending(cmd_t::id_t id, const cmd_t::xy_t& data) {
     g_pending_cmd.id   = id;
     g_pending_cmd.data = data;
 }
+
+/// ***************************************************************************
+/// @brief  Set a command without a payload to wait for the queue
+/// @param  id: command ID
+/// ***************************************************************************
 static void set_pending(cmd_t::id_t id) {
     g_pending_cmd.id   = id;
     g_pending_cmd.data = std::monostate { };
@@ -446,6 +452,7 @@ void reprap_init() {
 
 /// ***************************************************************************
 /// @brief  Return whether the host link is halted
+/// @return True if a host halt is latched
 /// ***************************************************************************
 bool reprap_is_halted() {
     return g_is_halted;

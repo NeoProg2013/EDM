@@ -3,7 +3,7 @@
 #include "core.h"
 
 /// ***************************************************************************
-/// @brief Initialize SPI
+/// @brief  Initialize SPI2
 /// ***************************************************************************
 void spi2_init();
 
@@ -23,16 +23,18 @@ void spi2_select();
 void spi2_deselect();
 
 /// ***************************************************************************
-/// @brief Transmit data buffer over SPI.
-/// @param data Pointer to data buffer.
-/// @param size Buffer size in bytes.
+/// @brief  Transmit bytes over SPI2
+/// @param  data: buffer containing the bytes to transmit
+/// @param  size: number of bytes to transmit
+/// @return True if HAL reports a successful transfer
 /// ***************************************************************************
 bool spi2_write(uint8_t* data, uint16_t size);
 
 /// ***************************************************************************
-/// @brief Exchange bytes in place: each transmitted byte is replaced by the received byte.
-/// @param data Pointer to data buffer.
-/// @param size Buffer size in bytes.
+/// @brief  Exchange bytes in place over SPI2
+/// @param  data: writable buffer for the transmitted and received bytes
+/// @param  size: number of bytes to exchange
+/// @return True if HAL reports a successful transfer
 /// ***************************************************************************
 bool spi2_exchange(uint8_t* data, uint16_t size);
 

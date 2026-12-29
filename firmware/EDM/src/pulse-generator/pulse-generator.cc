@@ -14,6 +14,12 @@ static const uint32_t FEEDBACK_TIM_PSC       = 2;    // 168 / 3 = 56 MHz: 1 tick
 static const uint32_t FEEDBACK_TIM_PERIOD    = FEEDBACK_TIM_CLOCK_MHZ * 1000 / (FEEDBACK_TIM_PSC + 1) - 1; // 1 ms
 static_assert(FEEDBACK_TIM_PERIOD <= 0xFFFF, "TIM8 is 16-bit");
 
+/// ***************************************************************************
+/// @brief  Convert a TIM8 capture duration to whole nanoseconds
+/// @param  ticks: duration in TIM8 ticks from a 16-bit capture register
+/// @return Duration in nanoseconds, rounded down
+/// @thread isr
+/// ***************************************************************************
 static constexpr uint32_t feedback_ticks_to_ns(uint32_t ticks) {
     return ticks * (FEEDBACK_TIM_PSC + 1) * 1000 / FEEDBACK_TIM_CLOCK_MHZ;
 }
@@ -37,6 +43,9 @@ static volatile uint32_t g_ram_ring_buffer[16 * 1024] = {};
 static volatile uint32_t g_ram_ring_buffer_idx = 0;
 
 
+/// ***************************************************************************
+/// @brief  Configure TIM2 spark PWM and TIM8 feedback capture without starting them
+/// ***************************************************************************
 void pulse_generator_init() {
     //
     // Init pulse generator
@@ -137,6 +146,10 @@ void pulse_generator_init() {
     HAL_NVIC_EnableIRQ(TIM8_UP_TIM13_IRQn);
 }
 
+/// ***************************************************************************
+/// @brief  Start feedback capture and spark PWM if not already active
+/// @thread main
+/// ***************************************************************************
 void pulse_generator_start() {
     if (g_is_enabled) {
         return;
@@ -159,6 +172,10 @@ void pulse_generator_start() {
     g_is_enabled = true;
 }
 
+/// ***************************************************************************
+/// @brief  Stop feedback capture and spark PWM and clear the feedback state
+/// @thread main
+/// ***************************************************************************
 void pulse_generator_stop() {
     if (!g_is_enabled) {
         return;
@@ -181,7 +198,9 @@ void pulse_generator_stop() {
 }
 
 /// ***************************************************************************
-/// @brief  Force MOSFET gate low and stop timers. Called from HardFault
+/// @brief  Stop both timers and force the MOSFET gate low
+/// @note   Call only from the HardFault handler after it disables interrupts
+/// @thread isr
 /// ***************************************************************************
 void pulse_generator_hardfault_shutdown() {
     TIM2->CR1 &= ~TIM_CR1_CEN;
@@ -197,11 +216,19 @@ void pulse_generator_hardfault_shutdown() {
     HAL_GPIO_Init(MOSFET_GATE_CTRL_PORT, &gpio);
 }
 
+/// ***************************************************************************
+/// @brief  Write the configured spark timing to the PWM timer
+/// ***************************************************************************
 void pulse_generator_update() {
     __HAL_TIM_SET_AUTORELOAD(&g_spark_htim2, g_spark_t1_us + g_spark_t0_us);
     __HAL_TIM_SET_COMPARE(&g_spark_htim2, TIM_CHANNEL_2, g_spark_t1_us);
 }
 
+/// ***************************************************************************
+/// @brief  Stop the generator if the feedback timeout counter reaches its limit
+/// @return False if this call stopped the generator, true otherwise
+/// @thread main
+/// ***************************************************************************
 bool pulse_generator_process() {
     if (!g_is_enabled) {
         return true;
@@ -229,25 +256,57 @@ bool pulse_generator_process() {
     return true;
 }
 
+/// ***************************************************************************
+/// @brief  Get the configured spark OFF time
+/// @return OFF time in microseconds
+/// ***************************************************************************
 uint16_t pulse_generator_get_t0() { return g_spark_t0_us; }
+
+/// ***************************************************************************
+/// @brief  Get the configured spark ON time
+/// @return ON time in microseconds
+/// ***************************************************************************
 uint16_t pulse_generator_get_t1() { return g_spark_t1_us; }
 
+/// ***************************************************************************
+/// @brief  Set the spark OFF time and update the PWM timer
+/// @param  t: OFF time in microseconds, limited to 200 through 500
+/// ***************************************************************************
 void pulse_generator_set_t0(uint16_t t) { 
     g_spark_t0_us = constrain(t, 200, 500); 
     pulse_generator_update();
 }
+
+/// ***************************************************************************
+/// @brief  Set the spark ON time and update the PWM timer
+/// @param  t: ON time in microseconds, limited to 1 through 10
+/// @thread main
+/// ***************************************************************************
 void pulse_generator_set_t1(uint16_t t) {
     g_spark_t1_us = constrain(t, 1, 10);
     pulse_generator_update();
 }
 
+/// ***************************************************************************
+/// @brief  Check whether spark PWM is enabled
+/// @return True if the generator is enabled
+/// ***************************************************************************
 bool pulse_generator_is_active() { return g_is_enabled; }
+
+/// ***************************************************************************
+/// @brief  Check the erosion flag and feedback timeout counter
+/// @return True if the erosion flag is set or the timeout counter is nonzero
+/// @thread main
+/// ***************************************************************************
 bool pulse_generator_is_erosion_active() { return g_is_erosion_active || g_is_sc_counter != 0; }
 
 
 
-// Rising edge: CCR2 = LOW duration of the pulse just finished,
-// CCR1 = previous falling-to-falling period
+/// ***************************************************************************
+/// @brief  Process the captured feedback low time and reset the timeout counter
+/// @note   On the rising edge CCR2 has the low time and CCR1 has the previous period
+/// @thread isr
+/// ***************************************************************************
 extern "C" void TIM8_CC_IRQHandler(void) {
     if (TIM8->SR & TIM_SR_CC2IF) {
         uint32_t low_ns = feedback_ticks_to_ns(TIM8->CCR2); // Clears CC2IF
@@ -287,7 +346,10 @@ extern "C" void TIM8_CC_IRQHandler(void) {
     }
 }
 
-// No falling edge for 1000 us: TIM8 overflowed without slave reset
+/// ***************************************************************************
+/// @brief  Count TIM8 overflows when feedback does not reset the timer
+/// @thread isr
+/// ***************************************************************************
 extern "C" void TIM8_UP_TIM13_IRQHandler(void) {
     if (TIM8->SR & TIM_SR_UIF) {
         TIM8->SR = ~TIM_SR_UIF;

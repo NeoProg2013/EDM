@@ -16,10 +16,12 @@
 motion_controller_t motion_controller;
 
 static ring_buffer_t<cmd_t, 64> g_cmd_queue;
-static bool g_is_queue_motion = false;     // active motion was started from queue
 static bool g_is_paused = false;
 
 
+/// ***************************************************************************
+/// @brief  Configure the system clock and enable the peripheral clocks
+/// ***************************************************************************
 static void system_clock_init() {
     __HAL_RCC_PWR_CLK_ENABLE();
     __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
@@ -74,8 +76,8 @@ static void system_clock_init() {
 static void erosion_start() {
     motion_controller.set_slow_mode();
     periphery_pump_on();
-    // periphery_wire_supply_on();
-    // periphery_wire_takeup_on();
+    periphery_wire_supply_on();
+    periphery_wire_takeup_on();
     pulse_generator_start();
     tension_start();
 }
@@ -95,9 +97,8 @@ static void erosion_stop() {
 /// ***************************************************************************
 /// @brief  Execute one command
 /// @param  cmd: command to execute
-/// @return true if command is done, false if it can't be executed now
 /// ***************************************************************************
-static bool execute_cmd(const cmd_t& cmd) {
+static void execute_cmd(const cmd_t& cmd) {
     if (cmd.id == cmd_t::CMD_NONE) {
         
     }
@@ -143,7 +144,7 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else if (cmd.id == cmd_t::CMD_MOVE) {
         if (motion_controller.is_busy()) {
-            return false;
+            return;
         }
 
         // Relative offsets are added to the last commanded position (mm), so rounding to steps does not accumulate
@@ -160,7 +161,7 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else if (cmd.id == cmd_t::CMD_SET_POSITION) {
         if (motion_controller.is_busy()) {
-            return false;
+            return;
         }
 
         const cmd_t::xy_t& move = cmd.get<cmd_t::xy_t>();
@@ -182,10 +183,7 @@ static bool execute_cmd(const cmd_t& cmd) {
     }
     else { // Unknown command: programmer error
         ASSERT(false);  
-        return false;
     }
-
-    return true;
 }
 
 /// ***************************************************************************
@@ -196,9 +194,7 @@ static void process_cmd_queue() {
     if (!g_cmd_queue.pop(&cmd)) {
         return;
     }
-    if (execute_cmd(cmd)) {
-        g_is_queue_motion = true;
-    }
+    execute_cmd(cmd);
 }
 
 /// ***************************************************************************
@@ -218,7 +214,8 @@ static gui_input_t::state_t get_state() {
 }
 
 /// ***************************************************************************
-/// @brief  Check whether host program is running (queued commands or motion)
+/// @brief  Initialize the controller and run the main processing loop
+/// @return Does not return
 /// ***************************************************************************
 int main() {
     HAL_Init();

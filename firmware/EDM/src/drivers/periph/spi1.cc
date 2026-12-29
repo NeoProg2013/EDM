@@ -89,9 +89,10 @@ void spi1_write(uint8_t* data, uint16_t size) {
 }
 
 /// ***************************************************************************
-/// @brief Exchange bytes in place: each transmitted byte is replaced by the received byte.
-/// @param data Pointer to data buffer.
-/// @param size Buffer size in bytes.
+/// @brief  Exchange bytes in place over SPI1
+/// @param  data: writable buffer for the transmitted and received bytes
+/// @param  size: number of bytes to exchange
+/// @return True if HAL reports a successful transfer
 /// ***************************************************************************
 bool spi1_exchange(uint8_t* data, uint16_t size) {
     return HAL_SPI_TransmitReceive(&spi1, data, data, size, 25) == HAL_OK;

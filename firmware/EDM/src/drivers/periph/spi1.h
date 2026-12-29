@@ -1,5 +1,4 @@
-#ifndef _SPI1_H_
-#define	_SPI1_H_
+#pragma once
 #include "core.h"
 
 /// ***************************************************************************
@@ -31,5 +30,3 @@ void spi1_write(uint8_t* data, uint16_t size);
 /// @return True if HAL reports a successful transfer
 /// ***************************************************************************
 bool spi1_exchange(uint8_t* data, uint16_t size);
-
-#endif // _SPI1_H_

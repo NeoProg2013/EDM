@@ -1,5 +1,4 @@
-#ifndef _ILI9225_H_
-#define	_ILI9225_H_
+#pragma once
 #include "core.h"
 
 #ifdef	__cplusplus
@@ -139,6 +138,3 @@ uint16_t get_max_y();
 #ifdef	__cplusplus
 }
 #endif
-
-#endif	// _ILI9225_H_ 
-

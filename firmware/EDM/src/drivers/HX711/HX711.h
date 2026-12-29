@@ -1,5 +1,4 @@
-#ifndef _HX711_H_
-#define _HX711_H_
+#pragma once
 #include "stm32f4xx_hal.h"
 
 class hx711_t {
@@ -54,5 +53,3 @@ public:
     /// ***************************************************************************
     void set_offset(int32_t offset);
 };
-
-#endif // _HX711_H_

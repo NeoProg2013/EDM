@@ -1,5 +1,4 @@
-#ifndef GUI_DATA_H
-#define GUI_DATA_H
+#pragma once
 #include "core.h"
 #include "commands.h"
 
@@ -27,5 +26,3 @@ struct gui_input_t {
 struct gui_output_t {
     cmd_t cmd               { };
 };
-
-#endif // GUI_DATA_H

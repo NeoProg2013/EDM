@@ -1,5 +1,4 @@
-#ifndef RING_BUFFER_H
-#define RING_BUFFER_H
+#pragma once
 #include "core.h"
 
 template<typename _T, uint32_t N>
@@ -95,5 +94,3 @@ public:
     /// ***************************************************************************
     bool     is_full()  const { return m_size == N; }
 };
-
-#endif // RING_BUFFER_H

@@ -1,5 +1,4 @@
-#ifndef SPI2_H
-#define SPI2_H
+#pragma once
 #include "core.h"
 
 /// ***************************************************************************
@@ -37,5 +36,3 @@ bool spi2_write(uint8_t* data, uint16_t size);
 /// @return True if HAL reports a successful transfer
 /// ***************************************************************************
 bool spi2_exchange(uint8_t* data, uint16_t size);
-
-#endif // SPI2_H

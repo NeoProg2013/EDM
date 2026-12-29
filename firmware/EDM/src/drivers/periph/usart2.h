@@ -1,5 +1,4 @@
-#ifndef USART2_H
-#define USART2_H
+#pragma once
 #include "core.h"
 
 /// ***************************************************************************
@@ -34,5 +33,3 @@ bool usart2_start_tx();
 /// @return true if TX buffer is being transmitted
 /// ***************************************************************************
 bool usart2_is_tx_busy();
-
-#endif // USART2_H

@@ -1,5 +1,4 @@
-#ifndef PULSE_GENERATOR_H
-#define PULSE_GENERATOR_H
+#pragma once
 #include "core.h"
 
 
@@ -76,5 +75,3 @@ bool pulse_generator_is_active();
 /// @thread main
 /// ***************************************************************************
 bool pulse_generator_is_erosion_active();
-
-#endif // PULSE_GENERATOR_H

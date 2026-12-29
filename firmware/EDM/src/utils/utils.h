@@ -1,5 +1,4 @@
-#ifndef UTILS_H
-#define UTILS_H
+#pragma once
 
 #include "core.h"
 
@@ -31,6 +30,3 @@ namespace utils {
     /// ***************************************************************************
     extern void skip_spaces(std::string_view& line);
 }
-
-
-#endif // UTILS_H

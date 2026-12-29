@@ -1,5 +1,4 @@
-#ifndef COMMANDS_H
-#define COMMANDS_H
+#pragma once
 #include "core.h"
 
 struct cmd_t {
@@ -48,5 +47,3 @@ struct cmd_t {
         return *payload;
     }
 };
-
-#endif // COMMANDS_H

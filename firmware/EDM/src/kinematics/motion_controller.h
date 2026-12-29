@@ -1,5 +1,4 @@
-#ifndef _MOTION_CONTROLLER_H_
-#define _MOTION_CONTROLLER_H_
+#pragma once
 #include "core.h"
 #include "axis.h"
 
@@ -144,5 +143,3 @@ protected:
     /// ***************************************************************************
     static float steps_to_mm(int32_t steps) { return static_cast<float>(steps) / STEPS_PER_MM; }
 };
-
-#endif // _MOTION_CONTROLLER_H_

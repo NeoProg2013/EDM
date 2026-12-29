@@ -1,5 +1,4 @@
-#ifndef _AXIS_H_
-#define _AXIS_H_
+#pragma once
 #include "core.h"
 #include "stepper_driver.h"
 
@@ -77,5 +76,3 @@ public:
     /// ***************************************************************************
     int32_t get_target_position() const { return m_target; }
 };
-
-#endif // _AXIS_H_

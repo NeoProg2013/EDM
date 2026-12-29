@@ -1,5 +1,4 @@
-#ifndef KEYBOARD_H
-#define KEYBOARD_H
+#pragma once
 #include "core.h"
 
 struct keyboard_state_t {
@@ -21,5 +20,3 @@ void keyboard_init();
 /// @return Debounced button states, with true for a pressed button
 /// ***************************************************************************
 keyboard_state_t keyboard_process();
-
-#endif // KEYBOARD_H

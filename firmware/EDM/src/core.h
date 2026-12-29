@@ -1,5 +1,4 @@
-#ifndef CORE_H
-#define CORE_H
+#pragma once
 
 #include "stm32f4xx_hal.h"
 #include <stdint.h>
@@ -160,6 +159,3 @@ extern uint64_t HAL_GetTickUs();
 //
 // Not on the headers: PA13 SWDIO, PA14 SWCLK, PB4 (W25Q16 DO, nRF24 MISO, JTAG TRST)
 // ****************************************************************************
-
-
-#endif // CORE_H

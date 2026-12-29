@@ -1,5 +1,4 @@
-#ifndef STEPPER_DRIVER_H
-#define STEPPER_DRIVER_H
+#pragma once
 #include "stm32f4xx_hal.h"
 
 class stepper_driver_t {
@@ -74,5 +73,3 @@ public:
     /// ***************************************************************************
     void process();
 };
-
-#endif // _STEPPER_DRIVER_H_

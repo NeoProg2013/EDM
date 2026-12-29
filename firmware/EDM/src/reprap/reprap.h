@@ -1,5 +1,4 @@
-#ifndef REPRAP_H
-#define REPRAP_H
+#pragma once
 #include "core.h"
 #include "commands.h"
 
@@ -34,5 +33,3 @@ cmd_t reprap_process(const reprap_input_t& input);
 /// @brief  Confirm that the returned command is accepted and send "ok"
 /// ***************************************************************************
 void reprap_ack();
-
-#endif // REPRAP_H

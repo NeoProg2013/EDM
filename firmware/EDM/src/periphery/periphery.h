@@ -1,5 +1,4 @@
-#ifndef PERIPHERY_H
-#define PERIPHERY_H
+#pragma once
 #include "core.h"
 
 /// ***************************************************************************
@@ -61,5 +60,3 @@ void periphery_wire_takeup_off();
 /// @return True if the wire take-up motor PWM compare value is nonzero
 /// ***************************************************************************
 bool periphery_wire_takeup_is_on();
-
-#endif // PERIPHERY_H

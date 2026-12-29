@@ -1,5 +1,4 @@
-#ifndef GUI_H
-#define GUI_H
+#pragma once
 #include "core.h"
 #include "gui-data.h"
 
@@ -14,5 +13,3 @@ void gui_init();
 /// @return GUI command, or CMD_NONE if no action was requested
 /// ***************************************************************************
 gui_output_t gui_process(const gui_input_t& input);
-
-#endif // GUI_H

@@ -1,4 +1,5 @@
 #include "core.h"
+#include "edm-debug.h"
 #include "feed-controller.h"
 #include "pulse-generator.h"
 #include "motion_controller.h"
@@ -221,8 +222,8 @@ int main() {
     HAL_Init();
     system_clock_init();
 
-    LOG_INIT();
-    LOG_DEBUG("Hello from PlatformIO via J-Link RTT!");
+    debug_init();
+    debug_log("Hello from PlatformIO via J-Link RTT!\r\n");
 
     //
     // Periph
@@ -319,7 +320,7 @@ int main() {
         if (!g_cmd_queue.is_empty() || motion_controller.is_busy() || !pulse_generator_is_active()) {
             s_last_work_time_ms = HAL_GetTick();
         } else if (HAL_GetTick() - s_last_work_time_ms > 5000) {
-            // LOG_DEBUG("host watchdog timeout");
+            // debug_log("host watchdog timeout\r\n");
             // erosion_stop();
         }
     }

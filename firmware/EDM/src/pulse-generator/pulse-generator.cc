@@ -1,10 +1,12 @@
 #include "core.h"
+#include "edm-debug.h"
 #include "pulse-generator.h"
 
 #define MOSFET_GATE_CTRL_PIN        (GPIO_PIN_1)
 #define MOSFET_GATE_CTRL_PORT       (GPIOA)
 #define MOSFET_GATE_GND_PIN         (GPIO_PIN_0)
 #define MOSFET_GATE_GND_PORT        (GPIOA)
+
 #define FEEDBACK_PIN                (GPIO_PIN_6)
 #define FEEDBACK_PORT               (GPIOC)
 
@@ -17,7 +19,7 @@ static_assert(FEEDBACK_TIM_PERIOD <= 0xFFFF, "TIM8 is 16-bit");
 /// ***************************************************************************
 /// @brief  Convert a TIM8 capture duration to whole nanoseconds
 /// @param  ticks: duration in TIM8 ticks from a 16-bit capture register
-/// @return Duration in nanoseconds, rounded down
+/// @return Duration in nanoseconds
 /// @thread isr
 /// ***************************************************************************
 static constexpr uint32_t feedback_ticks_to_ns(uint32_t ticks) {
@@ -29,19 +31,13 @@ static bool g_is_enabled = false;
 
 // Feedback
 static TIM_HandleTypeDef g_feedback_htim8    = {0};
-static volatile bool     g_is_spark_active   = false;
-static bool              g_is_erosion_active = false; // true - one spark detected for time interval [0; 100] ms
+static volatile bool     g_is_erosion_active = false; // true - one spark detected for time interval [0; 100] ms
 static volatile uint32_t g_is_sc_counter     = 0;
 
 // Pulse generator
 static TIM_HandleTypeDef g_spark_htim2 = {0};
 static uint16_t g_spark_t1_us = 4;
 static uint16_t g_spark_t0_us = 300;
-
-// Debug
-static volatile uint32_t g_ram_ring_buffer[16 * 1024] = {};
-static volatile uint32_t g_ram_ring_buffer_idx = 0;
-
 
 /// ***************************************************************************
 /// @brief  Configure TIM2 spark PWM and TIM8 feedback capture without starting them
@@ -126,7 +122,7 @@ void pulse_generator_init() {
     slave.TriggerFilter    = 0;
     HAL_TIM_SlaveConfigSynchro(&g_feedback_htim8, &slave);
 
-    // Setup input CH2 (FALLING)
+    // Setup input CH1 (FALLING)
     TIM_IC_InitTypeDef in = {0};
     in.ICPolarity  = TIM_ICPOLARITY_FALLING;
     in.ICSelection = TIM_ICSELECTION_DIRECTTI;
@@ -134,7 +130,7 @@ void pulse_generator_init() {
     in.ICFilter    = 4; 
     HAL_TIM_IC_ConfigChannel(&g_feedback_htim8, &in, TIM_CHANNEL_1);
 
-    // Setup input CH1 (RISING)
+    // Setup input CH2 (RISING)
     in.ICPolarity  = TIM_ICPOLARITY_RISING;
     in.ICSelection = TIM_ICSELECTION_INDIRECTTI; // Indirect link CH1 to CH2 pin
     HAL_TIM_IC_ConfigChannel(&g_feedback_htim8, &in, TIM_CHANNEL_2);
@@ -193,7 +189,6 @@ void pulse_generator_stop() {
 
     g_is_enabled         = false;
     g_is_erosion_active  = false;
-    g_is_spark_active    = false;
     g_is_sc_counter      = 0;
 }
 
@@ -236,23 +231,11 @@ bool pulse_generator_process() {
 
     // Short circuit - shutdown
     if (g_is_sc_counter >= SHORT_CIRCUIT_LIMIT) {
-        LOG_DEBUG("SHORT_CIRCUIT_LIMIT");
+        debug_log("SHORT_CIRCUIT_LIMIT\r\n");
         pulse_generator_stop();
         return false;
     }
     
-    // Алгоритм работы:
-    // Мы ждем пока станок полностью прорежет текущий отрезок и только потом делаем следующий шаг
-    // В качестве критерия используется отсутствие искры 100 ms
-    // static uint32_t s_arc_last_time_ms = 0;
-    // if (g_is_spark_active) {
-    //     s_arc_last_time_ms = HAL_GetTick();
-    // } else {
-    //     if (HAL_GetTick() - s_arc_last_time_ms > 100) { // 100 ms
-    //         g_is_erosion_active = false;
-    //     }
-    // }
-
     return true;
 }
 
@@ -303,7 +286,7 @@ bool pulse_generator_is_erosion_active() { return g_is_erosion_active || g_is_sc
 
 
 /// ***************************************************************************
-/// @brief  Process the captured feedback low time and reset the timeout counter
+/// @brief  Process and trace the captured feedback low time and reset the timeout counter
 /// @note   On the rising edge CCR2 has the low time and CCR1 has the previous period
 /// @thread isr
 /// ***************************************************************************
@@ -322,37 +305,29 @@ extern "C" void TIM8_CC_IRQHandler(void) {
         // low_ns < 1000 - for 1 us T1
         static uint32_t s_arc_last_time_ms = 0;
         if ((g_spark_t1_us == 1 && low_ns < 1000) || (g_spark_t1_us == 3 && low_ns < 2000) || (g_spark_t1_us == 4 && low_ns < 4000)) {
-            if (!g_is_spark_active) {
-                LOG_DEBUG("SPARK!");
-            }
             s_arc_last_time_ms = HAL_GetTick();
-            g_is_spark_active = true;
             g_is_erosion_active = true;
-        } else {
-            if (HAL_GetTick() - s_arc_last_time_ms > 500) {
-                if (g_is_spark_active) {
-                    LOG_DEBUG("NO SPARK!");
-                }
-                g_is_spark_active = false;
-                g_is_erosion_active = false;
-            }
+        }
+        else if (HAL_GetTick() - s_arc_last_time_ms > 500) {
+            g_is_erosion_active = false;
         }
         g_is_sc_counter = 0;
 
-        // Debug
-        size_t idx = g_ram_ring_buffer_idx;
-        g_ram_ring_buffer[idx % std::size(g_ram_ring_buffer)] = low_ns;
-        g_ram_ring_buffer_idx = idx + 1;
+        // Reserve zero for a feedback timeout
+        // debug_scope_write(scast<uint16_t>(constrain(low_ns, 1U, 65535U)));
     }
 }
 
 /// ***************************************************************************
-/// @brief  Count TIM8 overflows when feedback does not reset the timer
+/// @brief  Count and trace TIM8 overflows when feedback does not reset the timer
 /// @thread isr
 /// ***************************************************************************
 extern "C" void TIM8_UP_TIM13_IRQHandler(void) {
     if (TIM8->SR & TIM_SR_UIF) {
         TIM8->SR = ~TIM_SR_UIF;
         g_is_sc_counter = g_is_sc_counter + 1;
+
+        // Zero marks a no-feedback interval, not a measured pulse
+        // debug_scope_write(0);
     }
 }

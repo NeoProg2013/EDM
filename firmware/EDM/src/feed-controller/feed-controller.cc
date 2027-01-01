@@ -1,4 +1,5 @@
 #include "core.h"
+#include "edm-debug.h"
 #include "feed-controller.h"
 #include "HX711.h"
 
@@ -26,9 +27,8 @@ static hx711_t g_tension_sensor;
 static TIM_HandleTypeDef g_head_feeder_htim = {0};
 static TIM_HandleTypeDef g_head_brake_htim  = {0};
 
-static int32_t g_feeder_period_us = 1'000'000UL / 100;
-static int32_t g_brake_period_us  = 1'000'000UL / 90;
-static const int32_t g_brake_period_base_us = 1000000UL / 100;
+static int32_t g_feeder_period_us      = 1'000'000UL / 100;
+static const int32_t g_brake_period_us = 1'000'000UL / 90;
 
 static bool     g_is_enabled   = false;
 static int32_t  g_tension_bins = 0;
@@ -47,10 +47,10 @@ void tension_init() {
 
     // Setup head feeder: PA8 EN
     GPIO_InitTypeDef feeder_en_gpio = {0};
-    feeder_en_gpio.Pin       = HEAD_MOTORS_EN_PIN;
-    feeder_en_gpio.Mode      = GPIO_MODE_OUTPUT_PP;
-    feeder_en_gpio.Pull      = GPIO_NOPULL;
-    feeder_en_gpio.Speed     = GPIO_SPEED_FREQ_LOW;
+    feeder_en_gpio.Pin   = HEAD_MOTORS_EN_PIN;
+    feeder_en_gpio.Mode  = GPIO_MODE_OUTPUT_PP;
+    feeder_en_gpio.Pull  = GPIO_NOPULL;
+    feeder_en_gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(HEAD_MOTORS_EN_PORT, &feeder_en_gpio);
     HAL_GPIO_WritePin(HEAD_MOTORS_EN_PORT, HEAD_MOTORS_EN_PIN, GPIO_PIN_SET);
 
@@ -188,7 +188,7 @@ void tension_process() {
 
     if (g_tension_sensor.is_ready()) {
         int32_t s24 = g_tension_sensor.read();
-        s24 = -s24; // Flip
+        s24 = -s24;
         if (s24 < 0) {
             s24 = 0; // Cutout wrong load direction
         }
@@ -200,18 +200,6 @@ void tension_process() {
         if (g_is_enabled) {
             g_feeder_period_us = tension_pi_regulator(s_tension_acc / s_tension_acc_n);
             update_head_speed();
-
-
-            // int32_t v = (s_tension_acc / s_tension_acc_n);
-            // int32_t d = 800 * TENSION_SCALE - v; // 800g
-            // int32_t offset_us = d / 255; // Just I regulator (I=0.004)
-            
-            // // g_brake_period_us = constrain(g_brake_period_base_us + offset_us, 9000, 13000);
-            // g_feeder_period_us = constrain(g_feeder_period_us - offset_us, 6000, 10000);
-            
-            // LOG_DEBUGF("v=%d d=%d offset_us=%d g_feeder_period_us=%d", v, d, offset_us, g_feeder_period_us);
-
-            // update_head_speed();
         }
         
         g_tension_bins = s_tension_acc / s_tension_acc_n;
@@ -248,8 +236,9 @@ uint16_t tension_get_tension_g()        { return abs(g_tension_bins) / TENSION_S
 /// @brief  Apply the feeder and brake step periods with a minimum setting of 2 us
 /// ***************************************************************************
 static void update_head_speed() {
-    if (g_feeder_period_us < 2) g_feeder_period_us = 2;
-    if (g_brake_period_us < 2)  g_brake_period_us  = 2;
+    if (g_feeder_period_us < 2) {
+        g_feeder_period_us = 2;
+    }
 
     // Update feeder freq
     __HAL_TIM_SET_AUTORELOAD(&g_head_feeder_htim, g_feeder_period_us);
@@ -289,6 +278,6 @@ static int32_t tension_pi_regulator(int32_t tension_bins) {
         s_integral = integral;
     }
 
-    // LOG_DEBUGF("v=%d e=%d p=%d i=%d period=%d", tension_bins, error, p_us, i_us, period_us);
+    // debug_logf("v=%d e=%d p=%d i=%d period=%d\r\n", tension_bins, error, p_us, i_us, period_us);
     return period_us;
 }

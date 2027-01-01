@@ -119,11 +119,11 @@ Read-only Git commands, including `git status`, `git diff`, `git diff --check`, 
 
 ## Reviewing Changes
 
-**Plan review (on request).** Do not offer an independent plan review by default. If explicitly requested, start a subagent in a fresh session before implementation. Report findings (or that there were none), changes to the plan, and open questions. Wait for explicit approval of the reviewed plan. If the requested review cannot run, explain why and wait for approval to proceed without it.
+**Plan review (on request).** Do not offer a plan review by default. If explicitly requested, review the plan before implementation. Report findings (or that there were none), changes to the plan, and open questions. Wait for explicit approval of the reviewed plan.
 
-**Post-edit review (required where applicable).** After behavior changes, multi-step refactors or migrations, or changes to agent rules, start a subagent in a fresh session before reporting completion. Self-review is enough for minor documentation edits that do not change rules. If the required review cannot run, explain why and wait for explicit approval to proceed without it. Report findings, how confirmed findings were addressed, and any open issues.
+**Post-edit review (required where applicable).** After behavior changes, multi-step refactors or migrations, or changes to agent rules, review the changes before reporting completion. Report findings, how confirmed findings were addressed, and any open issues.
 
-Give the reviewer the task, acceptance criteria, and relevant files, but not your own findings or verdict. Ask for findings without edits. Review the diff together with its callers and affected execution paths. Verify findings before acting on them.
+Review the diff against the task and acceptance criteria, together with its callers and affected execution paths. Verify findings before acting on them.
 
 Review from the perspective of a principal embedded developer. Prioritize:
 
@@ -149,9 +149,9 @@ The target is an STM32F407VE wire EDM controller with a local display and keyboa
 - Header search paths are explicit `-I` flags in `platformio.ini`; add new source directories there. `libdeps_dir = lib`, but there are no external libraries: all drivers live under `src/`.
 - `src/syscalls.c` provides newlib stubs (`_write`, `_kill`, ...). `-Wl,--no-warn-rwx-segments` silences the RWX LOAD segment warning.
 - Never interact directly with the hardware: no upload, debug sessions, J-Link or RTT client, or COM-port access. If requested, give the user the commands to run themselves instead.
-- SEGGER RTT is compiled from `src/debug/` and `core.h` includes `SEGGER_RTT.h`, but `SEGGER_RTT_Init()` is commented out in `main()`. `ReadMe.md` shows how to start the RTT client.
+- `main()` calls `debug_init()` after clock setup. It initializes SEGGER RTT and sets up channel 1 for J-Scope. `debug_log()` and `debug_logf()` write to channel 0 only from the main context. `ReadMe.md` shows how to start the text RTT client.
 - `test/` contains only the PlatformIO placeholder. A successful build does not verify pin assignments, timing, or behavior on the machine.
-- Follow the existing hand-written HAL initialization and the cooperative `*_init()` / `*_start()` / `*_stop()` / `*_process()` patterns. Vector handlers need C linkage: core handlers are in `src/isr.cc`, TIM8 handlers are in `src/pulse-generator/feedback.cc`.
+- Follow the existing hand-written HAL initialization and the cooperative `*_init()` / `*_start()` / `*_stop()` / `*_process()` patterns. Vector handlers need C linkage: core handlers are in `src/isr.cc`, TIM8 handlers are in `src/pulse-generator/pulse-generator.cc`.
 - `gcode.md` is an outdated design note (TIM1 PWM X axis, `G1` only). `docs/gcode-sd.md` is a draft plan for running G-code from SD and is not implemented; it proposes Petit FatFs, while `src/drivers/sdcard/` contains full FatFs.
 
 ### Firmware code style
@@ -174,6 +174,7 @@ The target is an STM32F407VE wire EDM controller with a local display and keyboa
 - Treat USART2 and SD input as untrusted. Check lengths and bounds before pointer arithmetic, reads, writes, or casts. Reject malformed or truncated input without reading past the available bytes.
 - Use explicit units in names, such as `_ms`, `_us`, `_mm`, and `_steps`. Do not mix `HAL_GetTick()` milliseconds, `HAL_GetTickUs()` microseconds, and peripheral timer ticks. Reuse the same timestamp within a processing step when it needs a common time reference.
 - Keep main-loop and ISR work bounded. Justify new blocking work or `HAL_Delay()` in the main loop; do not add blocking I/O, waits, RTT logging, or `printf` to an ISR. Keep queues bounded and prefer counters or bounded diagnostics to per-event logging.
+- The only RTT exception in an ISR is `debug_scope_write()` for J-Scope. Only the two TIM8 handlers at the same preemption priority write to channel 1. They send one non-blocking packet per event and drop the full packet if the buffer is full. Do not write to that channel from other contexts.
 
 ### Source map
 
@@ -181,12 +182,11 @@ The target is an STM32F407VE wire EDM controller with a local display and keyboa
 |---|---|
 | `src/main.cpp` | Entry point, clock setup, subsystem startup, main loop, `g_cmd_queue`, `execute_cmd()`, pause, host watchdog, motion lock |
 | `src/commands.h` | `cmd_t`: command id + `std::variant` payload (`adjust_t`, `xy_t` with optional X/Y in mm), `get<T>()` |
-| `src/core.{h,cpp}` | Shared includes (HAL, standard library, RTT), casts, `constrain()`, `ASSERT()`, `HAL_GetTickUs()` derived from SysTick, board header pin table |
+| `src/core.{h,cpp}` | Shared includes (HAL and standard library), casts, `constrain()`, `ASSERT()`, `HAL_GetTickUs()` derived from SysTick, board header pin table |
 | `src/isr.cc` | HardFault handler (safe shutdown) and SysTick (`HAL_IncTick`) handler |
 | `src/syscalls.c` | newlib syscall stubs |
 | `src/utils/ring-buffer.h` | Header-only `ring_buffer_t<T, N>` (`push`, all-or-nothing `push(items, count)`, `pop`, `clear`) |
-| `src/pulse-generator/pulse-generator.*` | TIM2 spark PWM, T1/T0 settings, short-circuit shutdown, erosion flag |
-| `src/pulse-generator/feedback.*` | TIM8 capture on PC6, its ISRs, spark and short-circuit detection, debug ring buffer |
+| `src/pulse-generator/pulse-generator.*` | TIM2 spark PWM and T1/T0 settings, TIM8 feedback capture on PC6 and its ISRs, short-circuit shutdown, erosion flag |
 | `src/feed-controller/` | Wire feeder/brake PWM, HX711 tension control via `tension_*` |
 | `src/periphery/` | TIM1 PWM: coolant pump, wire supply and wire take-up DC motors |
 | `src/kinematics/` | `motion_controller_t` (API in mm, `STEPS_PER_MM` inside; one active move, Bresenham in steps, lock, `set_position`, `abort`; no queue) and `axis_t` (position/target in steps) |
@@ -197,11 +197,11 @@ The target is an STM32F407VE wire EDM controller with a local display and keyboa
 | `src/drivers/periph/usart2.*` | USART2 host link: circular DMA RX, single-buffer DMA TX |
 | `src/gui/` | Status and menu pages, keyboard polling and debounce (`keyboard.*`), GUI input/output structs (`gui-data.h`; `gui_output_t::cmd` is a `cmd_t`) |
 | `src/reprap/` | RepRap/Printrun host protocol over USART2 (`reprap.*`: line assembly, `N`/checksum/`Resend`, G/M command parsing and dispatch, local replies, one pending command for the queue) |
-| `src/debug/` | SEGGER RTT sources |
+| `src/debug/` | SEGGER RTT sources and `edm-debug.*` for RTT initialization, text logs, and J-Scope samples |
 
 ### Clocks and pins
 
-`system_clock_init()` configures an 8 MHz HSE and PLL M/N/P/Q = 8/336/2/7. SYSCLK/HCLK = 168 MHz, PCLK1 = 42 MHz, PCLK2 = 84 MHz. The APB prescalers are not 1, so TIM2/3/4/5 are clocked at 84 MHz and TIM1/8 at 168 MHz. All configured PWM and capture counters use 1 µs ticks (`PSC = 83` on APB1 timers, `PSC = 167` on TIM1 and TIM8). SPI1 (APB2) runs at 84/2 = 42 MHz. SPI2 (APB1) starts at 42/128 ≈ 328 kHz and switches to 42/4 = 10.5 MHz after SD initialization. USART2 (APB1, 42 MHz) runs at 115200 8N1. DMA1 serves USART2 (Stream5/6, channel 4). TIM5 is clock-enabled but unused.
+`system_clock_init()` configures an 8 MHz HSE and PLL M/N/P/Q = 8/336/2/7. SYSCLK/HCLK = 168 MHz, PCLK1 = 42 MHz, PCLK2 = 84 MHz. The APB prescalers are not 1, so TIM2/3/4/5 are clocked at 84 MHz and TIM1/8 at 168 MHz. PWM counters use 1 µs ticks (`PSC = 83` on APB1 timers, `PSC = 167` on TIM1). TIM8 capture uses `PSC = 2` (56 MHz, about 17.86 ns per tick). SPI1 (APB2) runs at 84/2 = 42 MHz. SPI2 (APB1) starts at 42/128 ≈ 328 kHz and switches to 42/4 = 10.5 MHz after SD initialization. USART2 (APB1, 42 MHz) runs at 115200 8N1. DMA1 serves USART2 (Stream5/6, channel 4). TIM5 is the free-running 1 MHz time base for J-Scope.
 
 | Function | Current pin assignment |
 |---|---|
@@ -230,7 +230,7 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 - Startup: `HAL_Init()`, `system_clock_init()`, `periphery_init()` (pump off), `usart2_init()`, `tension_init()` + `tension_start()`, `pulse_generator_init()` (including feedback; PWM not started), `gui_init()` (LCD reset and init with about 1.1 s of `HAL_Delay()`), then `motion_controller.init()`, then `reprap_init()` (sends `start`). Wire feed runs from boot; erosion and spark PWM are off.
 - Main loop order: `reprap_process()` (host emergency stops executed directly, other host commands pushed to the queue, `reprap_ack()` on success); build `gui_input_t` and call `gui_process()`; filter and execute the GUI command; `process_cmd_queue()` if not paused and motion is idle; `pulse_generator_process()` (short circuit → `erosion_stop()` + pause); motion lock; `tension_process()`; `motion_controller.process()`; host watchdog.
 - `erosion_start()` = `motion_controller.set_slow_mode()` (XY step 2000 µs high + 2000 µs low) + `tension_start()` + pump on + wire supply/take-up motors on + `pulse_generator_start()`; `erosion_stop()` = `set_fast_mode()` (50 µs + 50 µs) + `tension_stop()` + pump off + wire supply/take-up motors off + `pulse_generator_stop()`. The erosion state is `pulse_generator_is_active()`. Stopping does not touch active motion, the queue or PA8.
-- **Feedback does not currently gate motion:** `g_is_erosion_active` is never set to `true`, so `pulse_generator_is_erosion_active()` always returns `false`.
+- **Feedback gates motion:** `pulse_generator_is_erosion_active()` returns `true` if the erosion flag is set by a capture that meets a spark threshold or if the TIM8 overflow counter is nonzero.
 - XY steps are generated in software. Each axis needs at least 50 µs high + 50 µs low per step, and the rate is further limited by how often the main loop runs. Bresenham advances the major axis once per call when both axes are ready. A locked controller still accepts `start_move()` (sets targets and `is_busy()`), but issues no steps. Blocking work in the loop delays steps: full-screen LCD clears on page switches (inside `gui_process()`), HX711 reads with interrupts disabled, and any future SD access.
 - Tension: HX711 offset 175000 is subtracted in the driver, then the sign is flipped and negative values are clamped to 0. 20 readings are averaged, including while stopped. While enabled, brake period = 10,000 + (1,200,000 − average) / 255 µs, clamped to 9,000–13,000 µs and changed only when |error| > 100. The feeder is fixed at 10,000 µs (the adjustment is commented out). The brake starts at 11,111 µs. ARR is loaded with the period, so the real period is one tick longer. Displayed tension = |average| / 1700 g.
 
@@ -241,8 +241,8 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 - `CMD_PAUSE` (M0): `erosion_stop()` + pause; the START/STOP button resumes and always starts erosion. `CMD_PROGRAM_END` (M2/M30): `erosion_stop()`.
 - `process_cmd_queue()` pops one command and executes it; a `false` result drops the command (it is called only when motion is idle). `g_is_queue_motion` is set but not read yet.
 - `CMD_PAUSE_TOGGLE` (the only command from the START/STOP button): if paused → `erosion_start()` and unpause; else if the generator is active → `erosion_stop()` and pause; otherwise nothing. The keyboard cannot start erosion from idle: only M3 from the host or resuming from pause starts it.
-- GUI filter: while `pulse_generator_is_erosion_active()` only `CMD_PAUSE_TOGGLE` goes through. That flag is always `false`, so all keyboard commands currently go through.
-- Motion lock: paused → lock; else erosion flag → lock (never true now); else unlock.
+- GUI filter: if `pulse_generator_is_erosion_active()` returns `true`, only `CMD_PAUSE_TOGGLE` goes through.
+- Motion lock: lock if paused or if `pulse_generator_is_erosion_active()` returns `true`; otherwise unlock.
 - Host watchdog: generator active, queue empty, motion idle for > 5000 ms → `erosion_stop()` (no pause).
 - `CMD_EMERGENCY_STOP`: `erosion_stop()` (also pump and wire motors off), clear the queue, `motion_controller.abort()`, unpause.
 - Units: commands, `motion_controller_t` API and the GUI use mm. Only `motion_controller_t` converts to steps (`STEPS_PER_MM = 1.0f`, `lroundf`); `axis_t` and Bresenham work in steps.
@@ -282,12 +282,13 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 
 #### Spark PWM and feedback
 
-- TIM2 PWM mode 1 drives PA1. Generator `t1` is commanded ON time and `t0` is commanded OFF time; defaults are 1 µs and 300 µs. These are not the measured durations on PC6. `pulse_generator_start()` calls `feedback_start()`, then `pulse_generator_update()`, then starts PWM; `pulse_generator_stop()` stops feedback and PWM. Both do nothing if the generator is already in the requested state.
+- TIM2 PWM mode 1 drives PA1. Generator `t1` is commanded ON time and `t0` is commanded OFF time; defaults are 4 µs and 300 µs. These are not the measured durations on PC6. `pulse_generator_start()` starts TIM8 capture, calls `pulse_generator_update()`, then starts PWM. `pulse_generator_stop()` stops feedback and PWM. Both do nothing if the generator is already in the requested state.
 - `pulse_generator_set_t0()` clamps to 200–500 µs and `pulse_generator_set_t1()` clamps to 1–10 µs; both call `pulse_generator_update()`. The update writes `ARR = t1 + t0` and `CCR2 = t1` on TIM2 (ARR preload enabled). The hardware period is `ARR + 1` ticks, one tick longer than the sum used for the reported frequency `1e6 / (t1 + t0)`.
-- TIM8 is **not** synchronized to TIM2. It runs in slave reset mode on the falling edge of its own `TI1FP1` input, with `ARR = 999` (overflow after 1 ms without a falling edge) and URS set so slave resets do not raise UIF. CH1 (direct, falling, filter 4) captures the falling-to-falling period into `CCR1`, which the code does not use. CH2 (indirect, rising) captures the low duration into `CCR2`.
-- Only the CC2 and update interrupts are enabled (priority 1). `TIM8_CC_IRQHandler` reads `CCR2`, sets spark-active = `low_us < 1`, resets the short-circuit counter, clears overcapture flags without counting them, and writes `low_us` into a 16K-entry `uint32_t` debug ring buffer (64 KiB of RAM). `TIM8_UP_TIM13_IRQHandler` increments the short-circuit counter.
-- "Short circuit" means the counter reached 1000: about 1 s of consecutive 1 ms TIM8 overflows with no rising-edge capture, i.e. no feedback edges at all. `pulse_generator_process()` then stops the generator and returns `false`; `main()` calls `erosion_stop()` and sets pause. `feedback_start()` clears the counter, the flags and stale captures. HX711 interrupt masking can delay CC2 handling.
-- `pulse_generator_process()` tracks the time of the last spark-active poll and clears the erosion flag after 100 ms without a spark; since the flag is never set, this has no effect yet.
+- TIM8 is **not** synchronized to TIM2. It runs in slave reset mode on the falling edge of its own `TI1FP1` input, with `ARR = 55999` (overflow after 1 ms without a falling edge) and URS set so slave resets do not raise UIF. CH1 (direct, falling, filter 4) captures the falling-to-falling period into `CCR1`, which the code does not use. CH2 (indirect, rising) captures the low duration into `CCR2`.
+- Only the CC2 and update interrupts are enabled (priority 1). `TIM8_CC_IRQHandler` reads `CCR2`, converts the low time to `low_ns`, updates the erosion flag, resets the short-circuit counter, and clears overcapture flags without counting them. `TIM8_UP_TIM13_IRQHandler` increments the short-circuit counter.
+- RTT channel 1 (`JScope_t4u2`) sends 6-byte little-endian samples via a 4 KiB buffer in skip mode: a 32-bit TIM5 timestamp in µs, followed by a 16-bit low time in ns limited to 1–65535. A zero value marks a TIM8 overflow, not a measured pulse or a confirmed short circuit. The timestamp wraps about 71.6 min after `debug_init()` and at the same interval thereafter. Restart J-Scope sampling if the graph jumps at wrap.
+- "Short circuit" means the counter reached 2000: about 2 s of 1 ms TIM8 overflows without a CC2 capture that resets the counter. `pulse_generator_process()` then stops the generator and returns `false`; `main()` calls `erosion_stop()` and sets pause. HX711 interrupt masking can delay CC2 handling.
+- The CC2 handler sets the erosion flag on a capture that meets a spark threshold. It clears the flag when a capture does not meet the threshold and more than 500 ms have passed since the last spark.
 
 #### SD card (not wired)
 

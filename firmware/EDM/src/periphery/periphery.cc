@@ -18,8 +18,8 @@
 
 #define PUMP_PWM_FREQUENCY_HZ       (500)  // TIM1 frequency shared by all three PWM channels
 #define PUMP_PWM_PULSE_US           (500)  // Pump power: ON time per period
-#define WIRE_SUPPLY_PWM_PULSE_US    (7)   // Fresh wire spool motor power (light pretension): ON time per period
-#define WIRE_TAKEUP_PWM_PULSE_US    (7)   // Used wire take-up motor power: ON time per period
+#define WIRE_SUPPLY_PWM_PULSE_US    (10)   // Fresh wire spool motor power (light pretension): ON time per period
+#define WIRE_TAKEUP_PWM_PULSE_US    (10)   // Used wire take-up motor power: ON time per period
 
 
 static TIM_HandleTypeDef g_htim1 = {0};

@@ -1,6 +1,7 @@
 #pragma once
 #include "core.h"
 #include "axis.h"
+#include "edm-debug.h"
 
 
 class motion_controller_t {
@@ -80,7 +81,7 @@ public:
     /// ***************************************************************************
     void lock()   { 
         if (!m_is_locked) {
-            LOG_DEBUG("motion lock");
+            debug_log("motion lock\r\n");
         }
         m_is_locked = true;
     }
@@ -90,7 +91,7 @@ public:
     /// ***************************************************************************
     void unlock() {
         if (m_is_locked) {
-            LOG_DEBUG("motion unlock");
+            debug_log("motion unlock\r\n");
         }
         m_is_locked = false;
     }

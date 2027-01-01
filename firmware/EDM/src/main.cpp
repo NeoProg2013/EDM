@@ -18,6 +18,7 @@ motion_controller_t motion_controller;
 
 static ring_buffer_t<cmd_t, 64> g_cmd_queue;
 static bool g_is_paused = false;
+static bool g_is_halted { }; // Machine halt latched by an emergency stop and cleared by M999
 
 
 /// ***************************************************************************
@@ -113,8 +114,7 @@ static void execute_cmd(const cmd_t& cmd) {
         if (g_is_paused) {
             erosion_start();
             g_is_paused = false;
-        }
-        else if (pulse_generator_is_active()) {
+        } else {
             erosion_stop();
             g_is_paused = true;
         }
@@ -174,6 +174,10 @@ static void execute_cmd(const cmd_t& cmd) {
         g_cmd_queue.clear();
         motion_controller.abort();
         g_is_paused = false;
+        g_is_halted = true;
+    }
+    else if (cmd.id == cmd_t::CMD_CLEAR_HALT) {
+        g_is_halted = false;
     }
     else if (cmd.id == cmd_t::CMD_PAUSE) {
         erosion_stop();
@@ -202,7 +206,7 @@ static void process_cmd_queue() {
 /// @brief  Get the machine state displayed on the status page
 /// ***************************************************************************
 static gui_input_t::state_t get_state() {
-    if (reprap_is_halted()) {
+    if (g_is_halted) {
         return gui_input_t::STATE_HALTED;
     }
     else if (g_is_paused) {
@@ -240,30 +244,64 @@ int main() {
 
     while (1) {
         //
-        // Host link: "ok" is sent only when the command is accepted
-        reprap_input_t reprap_input = {
-            .is_idle = g_cmd_queue.is_empty() && !motion_controller.is_busy(),
-            .x_mm    = motion_controller.get_x_mm(),
-            .y_mm    = motion_controller.get_y_mm(),
-            .x_steps = motion_controller.get_x_steps(),
-            .y_steps = motion_controller.get_y_steps()
+        // Read one host command before processing motion
+        const reprap_input_t reprap_input = {
+            .is_idle   = g_cmd_queue.is_empty() && !motion_controller.is_busy(),
+            .is_halted = g_is_halted,
+            .x_mm      = motion_controller.get_x_mm(),
+            .y_mm      = motion_controller.get_y_mm(),
+            .x_steps   = motion_controller.get_x_steps(),
+            .y_steps   = motion_controller.get_y_steps()
         };
-        cmd_t host_cmd = reprap_process(reprap_input);
+        const cmd_t host_cmd = reprap_process(reprap_input);
 
         if (host_cmd.id != cmd_t::CMD_NONE) {
-            if (host_cmd.id == cmd_t::CMD_EMERGENCY_STOP) {
-                execute_cmd(host_cmd); // Host halt bypasses the queue
+            switch (host_cmd.id) {
+            case cmd_t::CMD_EMERGENCY_STOP: // Emergency stop bypass the queue
+                execute_cmd(host_cmd);
+                reprap_report_halt(reprap_get_last_error());
                 reprap_ack();
-            } else {
-                if (g_cmd_queue.push(host_cmd)) {
-                    reprap_ack();
+                break;
+            case cmd_t::CMD_CLEAR_HALT: // Fault reset bypass the queue
+                execute_cmd(host_cmd);
+                reprap_ack();
+                break;
+            default:
+                if (g_is_halted) {
+                    reprap_ack(); // Acknowledge the discarded host command without enqueuing it
+                } else {
+                    if (g_cmd_queue.push(host_cmd)) {
+                        reprap_ack();
+                    }
                 }
             }
         }
 
         //
+        // Erosion process
+        if (!pulse_generator_process()) { // Short circuit is detected?
+            erosion_stop();
+            g_is_paused = true;
+        }
+
+        // Wait until the machine finishes cutting the current segment before proceeding to the next step
+        if (pulse_generator_is_erosion_active()) {
+            motion_controller.lock();
+        } else {
+            motion_controller.unlock();
+        }
+
+        //
+        // Motion controller
+        const cmd_t motion_cmd = motion_controller.process();
+        if (motion_cmd.id == cmd_t::CMD_EMERGENCY_STOP && !g_is_halted) {
+            execute_cmd(motion_cmd);
+            reprap_report_halt(motion_controller.get_last_error());
+        }
+
+        //
         // GUI
-        gui_input_t gui_input = {
+        const gui_input_t gui_input = {
             .state              = get_state(),
             .pump_status        = periphery_pump_is_on(),
             .wire_supply_status = periphery_wire_supply_is_on(),
@@ -272,12 +310,12 @@ int main() {
             .tension_g          = tension_get_tension_g(),
             .t1                 = pulse_generator_get_t1(),
             .t0                 = pulse_generator_get_t0(),
-            .x                  = static_cast<int16_t>(lroundf(motion_controller.get_x_mm())),
-            .y                  = static_cast<int16_t>(lroundf(motion_controller.get_y_mm()))
+            .x                  = scast<int16_t>(lroundf(motion_controller.get_x_mm())),
+            .y                  = scast<int16_t>(lroundf(motion_controller.get_y_mm()))
         };
-        gui_output_t gui_output = gui_process(gui_input);
+        const gui_output_t gui_output = gui_process(gui_input);
 
-        if (pulse_generator_is_erosion_active()) {
+        if (pulse_generator_is_active()) {
             // Keyboard: only pause/resume while host program is running
             if (gui_output.cmd.id == cmd_t::CMD_PAUSE_TOGGLE) {
                 execute_cmd(gui_output.cmd);
@@ -292,36 +330,8 @@ int main() {
             process_cmd_queue();
         }
 
-        //
-        // Erosion control
-        if (!pulse_generator_process()) { // Short circuit?
-            erosion_stop(); // Generator already stopped, stop tension
-            g_is_paused = true;
-        }
-        
         // 
         // Tension control
         tension_process();
-
-        //
-        // Motion core
-        motion_controller.process();
-
-        // Wait until the machine finishes cutting the current segment before proceeding to the next step
-        if (g_is_paused || pulse_generator_is_erosion_active()) {
-            motion_controller.lock(); 
-        } else {
-            motion_controller.unlock();
-        }
-
-        //
-        // Host watchdog: erosion is active, but no RX commands to execute
-        static uint32_t s_last_work_time_ms = 0;
-        if (!g_cmd_queue.is_empty() || motion_controller.is_busy() || !pulse_generator_is_active()) {
-            s_last_work_time_ms = HAL_GetTick();
-        } else if (HAL_GetTick() - s_last_work_time_ms > 5000) {
-            // debug_log("host watchdog timeout\r\n");
-            // erosion_stop();
-        }
     }
 }

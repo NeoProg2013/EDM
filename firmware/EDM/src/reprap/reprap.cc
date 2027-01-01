@@ -14,7 +14,7 @@ static uint32_t g_reply_size       = 0;
 
 static cmd_t    g_pending_cmd      = {};        // command waiting for the queue
 static bool     g_is_wait_idle     = false;     // M400: "ok" when queue is empty and motion is done
-static bool     g_is_halted        = false;     // M112 or invalid command; cleared by M999
+static const char* g_last_error    { };         // Last host emergency stop error line, points to static text or is null
 static bool     g_is_relative_mode = false;     // G90 / G91
 static int32_t  g_last_line        = 0;         // last accepted line number
 
@@ -105,15 +105,13 @@ static void set_pending(cmd_t::id_t id) {
 }
 
 /// ***************************************************************************
-/// @brief  Latch a host halt and return an emergency stop to the main loop
-/// @param  reason: error description; reprap_ack() sends ok after the stop
+/// @brief  Save the error and make an emergency stop command available to the main loop
+/// @param  message: non-null error line with a trailing newline and static storage duration
+/// @thread main
 /// ***************************************************************************
-static void halt(const char* reason) {
-    debug_log("call halt\r\n");
-
-    g_is_halted = true;
+static void request_halt(const char* message) {
+    g_last_error = message;
     set_pending(cmd_t::CMD_EMERGENCY_STOP);
-    reply("Error:%s. Machine halted. Send M999\n", reason);
 }
 
 /// ***************************************************************************
@@ -175,7 +173,7 @@ static bool parse_params(std::string_view v, params_t& params) {
 /// @return false on an unsupported command or invalid parameters
 /// ***************************************************************************
 static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_t& input) {
-    if (g_is_halted) {
+    if (input.is_halted) {
         if (code != cmd_code_t { 'M', 999 } && // Clear the host halt without restarting the stopped program.
             code != cmd_code_t { 'M', 105 } && // Return a dummy temperature reading for host compatibility.
             code != cmd_code_t { 'M', 114 } && // Report the actual XY position in millimeters and in steps.
@@ -306,7 +304,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     // M112 - Abort motion, clear the queue, stop erosion, and turn off the coolant pump.
     else if (code == cmd_code_t { 'M', 112 }) {
         debug_log("recv M112 cmd\r\n");
-        halt("Emergency stop (M112)");
+        request_halt("Error:Emergency stop (M112). Machine halted. Send M999\n");
     }
     // M114 - Report the actual XY position in millimeters and in steps.
     else if (code == cmd_code_t { 'M', 114 }) {
@@ -330,8 +328,7 @@ static bool process_cmd(cmd_code_t code, std::string_view v, const reprap_input_
     // M999 - Clear the host halt without restarting the stopped program.
     else if (code == cmd_code_t { 'M', 999 }) {
         debug_log("recv M999 cmd\r\n");
-        g_is_halted = false;
-        reply("ok\n");
+        set_pending(cmd_t::CMD_CLEAR_HALT);
     }
     else {
         return false;
@@ -419,7 +416,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
             return;
         }
 
-        halt("Invalid M110 parameters");
+        request_halt("Error:Invalid M110 parameters. Machine halted. Send M999\n");
         return;
     }
 
@@ -436,7 +433,7 @@ static void process_line(std::string_view line, const reprap_input_t& input) {
     // Process parsed command
     utils::skip_spaces(line);
     if (!process_cmd(code, line, input)) {
-        halt("Unknown or malformed command");
+        request_halt("Error:Unknown or malformed command. Machine halted. Send M999\n");
         return;
     }
 }
@@ -452,16 +449,25 @@ void reprap_init() {
 }
 
 /// ***************************************************************************
-/// @brief  Return whether the host link is halted
-/// @return True if a host halt is latched
+/// @brief  Get the last error that caused a host emergency stop
+/// @return Complete error line with static storage duration, or nullptr if no such error occurred
 /// ***************************************************************************
-bool reprap_is_halted() {
-    return g_is_halted;
+const char* reprap_get_last_error() {
+    return g_last_error;
+}
+
+/// ***************************************************************************
+/// @brief  Add a machine halt message to the host reply without waiting for TX
+/// @param  message: non-null error line with a trailing newline; must fit in the reply buffer
+/// @thread main
+/// ***************************************************************************
+void reprap_report_halt(const char* message) {
+    reply("%s", message);
 }
 
 /// ***************************************************************************
 /// @brief  Process host link: send replies, receive and handle one line
-/// @param  input: machine state for M114/M400
+/// @param  input: machine state for halt checks, M114 and M400
 /// @return command waiting for the queue (CMD_NONE if nothing). The same
 ///         command is returned until reprap_ack() is called
 /// ***************************************************************************
@@ -472,7 +478,7 @@ cmd_t reprap_process(const reprap_input_t& input) {
         return {}; // Wait send reply success
     }
 
-    // Wa have any panding command?
+    // Wa have any pending command?
     if (g_pending_cmd.id != cmd_t::CMD_NONE) {
         return g_pending_cmd;
     }

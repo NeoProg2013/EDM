@@ -20,6 +20,7 @@ struct cmd_t {
         CMD_EMERGENCY_STOP,
         CMD_PAUSE,
         CMD_PROGRAM_END,
+        CMD_CLEAR_HALT,
     };
 
     struct adjust_t {

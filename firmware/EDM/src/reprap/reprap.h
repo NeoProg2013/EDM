@@ -4,6 +4,7 @@
 
 struct reprap_input_t {
     bool    is_idle             { };    // command queue is empty and motion is done (M400)
+    bool    is_halted           { };    // machine halt state set by the main loop
     float   x_mm                { };    // actual position (M114)
     float   y_mm                { };
     int32_t x_steps             { };
@@ -16,14 +17,21 @@ struct reprap_input_t {
 void reprap_init();
 
 /// ***************************************************************************
-/// @brief  Return whether the host link is halted
-/// @return True if a host halt is latched
+/// @brief  Get the last error that caused a host emergency stop
+/// @return Complete error line with static storage duration, or nullptr if no such error occurred
 /// ***************************************************************************
-bool reprap_is_halted();
+const char* reprap_get_last_error();
+
+/// ***************************************************************************
+/// @brief  Add a machine halt message to the host reply without waiting for TX
+/// @param  message: non-null error line with a trailing newline; must fit in the reply buffer
+/// @thread main
+/// ***************************************************************************
+void reprap_report_halt(const char* message);
 
 /// ***************************************************************************
 /// @brief  Process host link: send replies, receive and handle one line
-/// @param  input: machine state for M114/M400
+/// @param  input: machine state for halt checks, M114 and M400
 /// @return command waiting for the queue (CMD_NONE if nothing). The same
 ///         command is returned until reprap_ack() is called
 /// ***************************************************************************

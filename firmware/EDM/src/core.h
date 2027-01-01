@@ -23,6 +23,11 @@
 // Programmer error: trap to HardFault
 #define ASSERT(cond)  do { if (!(cond)) { __builtin_trap(); } } while (0)
 
+struct io_t {
+    GPIO_TypeDef* port  { };
+    uint16_t pin        { };
+};
+
 /// ***************************************************************************
 /// @brief  Read the HAL tick with microsecond resolution from SysTick
 /// @return Time since startup in microseconds, based on the wrapping HAL tick
@@ -57,16 +62,16 @@ extern uint64_t HAL_GetTickUs();
 //  8  | 3V3  |   |                         |
 //  9  | GND  |   |                         |
 // 10  | GND  |   |                         |
-// 11  | PE2  |   |                         | -
-// 12  | PE3  |   | button K1 (active low)  | -
-// 13  | PE4  |   | button K0 (active low)  | -
-// 14  | PE5  |   |                         | TIM9_CH1
-// 15  | PE6  |   |                         | TIM9_CH2
-// 16  | PC13 |   |                         | RTC_AF1 (low drive: 3 mA, 2 MHz max)
+// 11  | PE2  | * |                         | -
+// 12  | PE3  | * | button K1 (active low)  | -
+// 13  | PE4  | * | button K0 (active low)  | -
+// 14  | PE5  | * |                         | TIM9_CH1
+// 15  | PE6  | * |                         | TIM9_CH2
+// 16  | PC13 | * |                         | RTC_AF1 (low drive: 3 mA, 2 MHz max)
 // 17  | PC0  | * |                         | ADC123_IN10
-// 18  | PC1  |   |                         | ADC123_IN11
-// 19  | PC2  | * |                         | SPI2_MISO, ADC123_IN12
-// 20  | PC3  | * |                         | SPI2_MOSI, ADC123_IN13
+// 18  | PC1  | * |                         | ADC123_IN11
+// 19  | PC2  |   |                         | SPI2_MISO, ADC123_IN12
+// 20  | PC3  |   |                         | SPI2_MOSI, ADC123_IN13
 // 21  | VR-  |   |                         |
 // 22  | VR+  |   |                         |
 // 23  | PA0  | * | button WK_UP (act. high)| TIM2_CH1_ETR, TIM5_CH1, TIM8_ETR, USART2_CTS, UART4_TX, ADC123_IN0, WKUP
@@ -90,7 +95,7 @@ extern uint64_t HAL_GetTickUs();
 // 41  | PE13 | * | J1 FSMC D10             | TIM1_CH3
 // 42  | PE14 | * | J1 FSMC D11             | TIM1_CH4
 // 43  | PE15 |   | J1 FSMC D12             | TIM1_BKIN
-// 44  | PB10 | * |                         | TIM2_CH3, I2C2_SCL, SPI2_SCK, USART3_TX
+// 44  | PB10 |   |                         | TIM2_CH3, I2C2_SCL, SPI2_SCK, USART3_TX
 // 45  | PB11 | * |                         | TIM2_CH4, I2C2_SDA, USART3_RX
 // 46  | PB12 | * | J1 touch CS             | TIM1_BKIN, I2C2_SMBA, SPI2_NSS, USART3_CK, CAN2_RX
 // 47  | PB13 | * | J1 touch CLK            | TIM1_CH1N, SPI2_SCK, USART3_CTS, CAN2_TX

@@ -1,6 +1,7 @@
 #pragma once
 #include "core.h"
 #include "axis.h"
+#include "commands.h"
 #include "edm-debug.h"
 
 
@@ -8,22 +9,22 @@ class motion_controller_t {
 protected:
     static constexpr float STEPS_PER_MM = 3200.0f;
 
-    stepper_driver_t m_x_driver;
-    stepper_driver_t m_y_driver;
     axis_t m_x_axis;
     axis_t m_y_axis;
 
-    bool m_is_locked        { };
-    bool m_is_busy          { };
+    bool m_is_locked         { };
+    bool m_is_busy           { };
+
+    const char* m_last_error { }; // Last fault, nullptr before the first fault
 
     // Last commanded position (mm), not rounded to steps
-    float m_target_x_mm     { };
-    float m_target_y_mm     { };
+    float m_target_x_mm      { };
+    float m_target_y_mm      { };
 
     // Bresenham
-    int32_t m_dx            { };
-    int32_t m_dy            { };
-    int32_t m_err           { };
+    int32_t m_dx             { };
+    int32_t m_dy             { };
+    int32_t m_err            { };
 
 public:
     /// ***************************************************************************
@@ -32,14 +33,18 @@ public:
     motion_controller_t();
 
     /// ***************************************************************************
-    /// @brief  Initialize motion controller and all internal axes/drivers
+    /// @brief  Initialize both axes: endstop pins and stepper drivers
     /// ***************************************************************************
     void init();
 
     /// ***************************************************************************
-    /// @brief  Process active motion and underlying axis drivers
+    /// @brief  Service the axes, advance the active move and check the endstops
+    /// @return CMD_EMERGENCY_STOP while any endstop is open, CMD_NONE otherwise
+    /// @note   If multiple inputs are open, report the first in X-, X+, Y-, Y+ order.
+    ///         Cancel the move if an axis must step toward an open endstop
+    /// @thread main
     /// ***************************************************************************
-    void process();
+    cmd_t process();
 
     /// ***************************************************************************
     /// @brief  Select fast STEP timing for both axes
@@ -61,6 +66,7 @@ public:
     /// @brief  Start linear motion to target point. Call only when not busy
     /// @param  x_mm: target X coordinate in mm
     /// @param  y_mm: target Y coordinate in mm
+    /// @note   process() cancels the move if an axis must step toward an open endstop
     /// ***************************************************************************
     void start_move(float x_mm, float y_mm);
 
@@ -79,7 +85,7 @@ public:
     /// ***************************************************************************
     /// @brief  Prevent the controller from issuing new steps without canceling the move
     /// ***************************************************************************
-    void lock()   { 
+    void lock() { 
         if (!m_is_locked) {
             debug_log("motion lock\r\n");
         }
@@ -119,17 +125,31 @@ public:
     /// @brief  Get actual position in mm
     /// @return Current coordinate for the selected axis in mm
     /// ***************************************************************************
-    float get_x_mm() const { return steps_to_mm(m_x_axis.get_position()); }
-    float get_y_mm() const { return steps_to_mm(m_y_axis.get_position()); }
+    float get_x_mm() const { return steps_to_mm(m_x_axis.get_current_steps()); }
+    float get_y_mm() const { return steps_to_mm(m_y_axis.get_current_steps()); }
 
     /// ***************************************************************************
     /// @brief  Get actual position in steps
     /// @return Current coordinate for the selected axis in steps
     /// ***************************************************************************
-    int32_t get_x_steps() const { return m_x_axis.get_position(); }
-    int32_t get_y_steps() const { return m_y_axis.get_position(); }
+    int32_t get_x_steps() const { return m_x_axis.get_current_steps(); }
+    int32_t get_y_steps() const { return m_y_axis.get_current_steps(); }
+
+    /// ***************************************************************************
+    /// @brief  Get the last endstop error without clearing it
+    /// @return Complete error line in static storage, or nullptr if no error was recorded
+    /// @thread main
+    /// ***************************************************************************
+    const char* get_last_error() const;
 
 protected:
+    /// ***************************************************************************
+    /// @brief  Advance the active move by one Bresenham step when both axes are ready
+    /// @return False if an axis must step toward an open endstop, true otherwise
+    /// @thread main
+    /// ***************************************************************************
+    bool process_move();
+
     /// ***************************************************************************
     /// @brief  Convert mm to steps (rounded to the nearest step)
     /// @param  mm: coordinate in mm that converts to an int32_t step count
@@ -142,5 +162,5 @@ protected:
     /// @param  steps: coordinate in steps
     /// @return Coordinate in mm
     /// ***************************************************************************
-    static float steps_to_mm(int32_t steps) { return static_cast<float>(steps) / STEPS_PER_MM; }
+    static float steps_to_mm(int32_t steps) { return scast<float>(steps) / STEPS_PER_MM; }
 };

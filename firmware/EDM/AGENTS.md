@@ -180,7 +180,7 @@ The target is an STM32F407VE wire EDM controller with a local display and keyboa
 
 | Path | Responsibility |
 |---|---|
-| `src/main.cpp` | Entry point, clock setup, subsystem startup, main loop, `g_cmd_queue`, `execute_cmd()`, pause, host watchdog, motion lock |
+| `src/main.cpp` | Entry point, clock setup, subsystem startup, main loop, `g_cmd_queue`, `execute_cmd()`, pause, motion lock |
 | `src/commands.h` | `cmd_t`: command id + `std::variant` payload (`adjust_t`, `xy_t` with optional X/Y in mm), `get<T>()` |
 | `src/core.{h,cpp}` | Shared includes (HAL and standard library), casts, `constrain()`, `ASSERT()`, `HAL_GetTickUs()` derived from SysTick, board header pin table |
 | `src/isr.cc` | HardFault handler (safe shutdown) and SysTick (`HAL_IncTick`) handler |
@@ -228,7 +228,7 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 ### Runtime and timing
 
 - Startup: `HAL_Init()`, `system_clock_init()`, `periphery_init()` (pump off), `usart2_init()`, `tension_init()` + `tension_start()`, `pulse_generator_init()` (including feedback; PWM not started), `gui_init()` (LCD reset and init with about 1.1 s of `HAL_Delay()`), then `motion_controller.init()`, then `reprap_init()` (sends `start`). Wire feed runs from boot; erosion and spark PWM are off.
-- Main loop order: `reprap_process()` (host emergency stops executed directly, other host commands pushed to the queue, `reprap_ack()` on success); build `gui_input_t` and call `gui_process()`; filter and execute the GUI command; `process_cmd_queue()` if not paused and motion is idle; `pulse_generator_process()` (short circuit → `erosion_stop()` + pause); motion lock; `tension_process()`; `motion_controller.process()`; host watchdog.
+- Main loop order: `reprap_process()` (host emergency stop and M999 executed directly, other host commands pushed to the queue, `reprap_ack()` on success); `pulse_generator_process()` (short circuit → `erosion_stop()` + pause); motion lock; `motion_controller.process()` (endstop → emergency stop + halt report); build `gui_input_t` and call `gui_process()`; filter and execute the GUI command; `process_cmd_queue()` if not paused and motion is idle; `tension_process()`.
 - `erosion_start()` = `motion_controller.set_slow_mode()` (XY step 2000 µs high + 2000 µs low) + `tension_start()` + pump on + wire supply/take-up motors on + `pulse_generator_start()`; `erosion_stop()` = `set_fast_mode()` (50 µs + 50 µs) + `tension_stop()` + pump off + wire supply/take-up motors off + `pulse_generator_stop()`. The erosion state is `pulse_generator_is_active()`. Stopping does not touch active motion, the queue or PA8.
 - **Feedback gates motion:** `pulse_generator_is_erosion_active()` returns `true` if the erosion flag is set by a capture that meets a spark threshold or if the TIM8 overflow counter is nonzero.
 - XY steps are generated in software. Each axis needs at least 50 µs high + 50 µs low per step, and the rate is further limited by how often the main loop runs. Bresenham advances the major axis once per call when both axes are ready. A locked controller still accepts `start_move()` (sets targets and `is_busy()`), but issues no steps. Blocking work in the loop delays steps: full-screen LCD clears on page switches (inside `gui_process()`), HX711 reads with interrupts disabled, and any future SD access.
@@ -241,9 +241,8 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 - `CMD_PAUSE` (M0): `erosion_stop()` + pause; the START/STOP button resumes and always starts erosion. `CMD_PROGRAM_END` (M2/M30): `erosion_stop()`.
 - `process_cmd_queue()` pops one command and executes it; a `false` result drops the command (it is called only when motion is idle). `g_is_queue_motion` is set but not read yet.
 - `CMD_PAUSE_TOGGLE` (the only command from the START/STOP button): if paused → `erosion_start()` and unpause; else if the generator is active → `erosion_stop()` and pause; otherwise nothing. The keyboard cannot start erosion from idle: only M3 from the host or resuming from pause starts it.
-- GUI filter: if `pulse_generator_is_erosion_active()` returns `true`, only `CMD_PAUSE_TOGGLE` goes through.
-- Motion lock: lock if paused or if `pulse_generator_is_erosion_active()` returns `true`; otherwise unlock.
-- Host watchdog: generator active, queue empty, motion idle for > 5000 ms → `erosion_stop()` (no pause).
+- GUI filter: if `pulse_generator_is_active()` returns `true`, only `CMD_PAUSE_TOGGLE` goes through.
+- Motion lock: lock if `pulse_generator_is_erosion_active()` returns `true`; otherwise unlock. Pause does not lock motion: it only stops `process_cmd_queue()`, so an active move continues.
 - `CMD_EMERGENCY_STOP`: `erosion_stop()` (also pump and wire motors off), clear the queue, `motion_controller.abort()`, unpause.
 - Units: commands, `motion_controller_t` API and the GUI use mm. Only `motion_controller_t` converts to steps (`STEPS_PER_MM = 1.0f`, `lroundf`); `axis_t` and Bresenham work in steps.
 
@@ -257,11 +256,12 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 
 - One line in flight: Printrun sends the next line only after `ok`. `reprap_process()` sends the buffered reply first (256 bytes, `vsnprintf`); while a reply, a pending command or M400 is waiting, it does not read RX. Otherwise it reads bytes into a 96-byte line buffer and handles one line per call.
 - Line handling: `;` comments are removed. `N<n> ...*<cs>`: checksum = XOR of bytes before `*`; `N` must be last + 1 and is accepted before dispatch, even if the command is unknown or malformed. Errors (format, missing checksum, mismatch, wrong number, checksum without `N`, line > 96 bytes) reply `Error:<msg>, Last Line: <n>`, `Resend: <n+1>`, `ok`. Lines without `N` are not checked. A valid M110 bypasses the sequence check (not the checksum check) and sets the last line from its `N` parameter, the line prefix (`N-1 M110*cs`), or 0.
-- Queued (`ok` only after `g_cmd_queue.push()` succeeds, via `reprap_ack()`): `G0/G1` → `CMD_MOVE` (relative per G90/G91 at parse time, `F` ignored, no axes = no-op), `G92` → `CMD_SET_POSITION`, `M0` → `CMD_PAUSE`, `M2/M30` → `CMD_PROGRAM_END`, `M3/M5` → erosion start/stop, `M7/M8/M9` → pump. A full queue (e.g. while paused) withholds `ok`, which stalls the host.
+- Queued (`ok` only after `g_cmd_queue.push()` succeeds, via `reprap_ack()`): `G0/G1` → `CMD_MOVE` (relative per G90/G91 at parse time, `F` ignored, no axes = no-op), `G92` → `CMD_SET_POSITION`, `M0` → `CMD_PAUSE`, `M2/M30` → `CMD_PROGRAM_END`, `M3/M5` → erosion start/stop, `M7/M8/M9` → pump, `M64/M65 P0` → wire supply on/off, `M64/M65 P1` → wire take-up on/off (another or missing `P` latches `HALTED`). A full queue (e.g. while paused) withholds `ok`, which stalls the host.
 - Local replies: `G28` and `G90/G91` → `ok`; `M105` → `ok T:0.0 /0.0`; `M114` → `X:.. Y:.. Z:0.00 E:0.00 Count X:<steps> Y:<steps> Z:0` + `ok` (actual position); `M115` → firmware info + `ok`; `M400` → `ok` once the queue is empty and motion is idle.
 - `G21`, `M18`, `M84`, `M106`, `M107` and `M117` receive `ok` without changing machine state. `G20` (inches) is unsupported.
 - `M112`, unsupported commands and malformed commands latch `HALTED` and return `CMD_EMERGENCY_STOP` to `main()` without going through the queue. The host gets `Error:...` and then `ok` after the stop. This cannot overtake a command whose `ok` is withheld: the protocol still does not read RX while waiting.
-- While halted, transport checks and resend behavior are unchanged. Only `M105`, `M110`, `M112`, `M114`, `M115` and `M999` are processed; other commands receive `Error:Machine halted. Send M999` + `ok` without being queued. Only `M999` or restarting the controller clears the halt. `M999` does not resume the discarded program; stop the host stream before clearing the halt.
+- While halted, transport checks and resend behavior are unchanged. Only `M105`, `M110`, `M114`, `M115` and `M999` are processed; `M112` and other commands receive `Error:halted. Send M999` + `ok` without being queued. Only `M999` or restarting the controller clears the halt. `M999` does not resume the discarded program; stop the host stream before clearing the halt.
+- Endstops: while any endstop is open, `motion_controller.process()` returns `CMD_EMERGENCY_STOP`. If not already halted, `main()` executes it and sends an unsolicited `Error:Endstop <X-|X+|Y-|Y+> triggered. Machine halted. Send M999` line to the host.
 - Comment-only and whitespace-only lines receive `ok`; empty lines are ignored without a reply. `start` is sent once at init.
 - Parameters: `G0/G1` accept optional `X`, `Y`, `F`; `G92` requires `X` or `Y`; `M110` accepts an optional signed `N`. For these commands, unrecognized numeric words are ignored and the last occurrence of a repeated word wins. Other commands ignore the entire parameter tail. `parse_int32`, `parse_uint32`, `parse_float` and `skip_spaces` are in `src/utils/utils.*`.
 - mm values are formatted from integer hundredths (no float `printf`).
@@ -277,7 +277,7 @@ The keyboard row follows `src/gui/keyboard.cc`. Check the wiring before changing
 - STATUS: start/stop → `CMD_PAUSE_TOGGLE`, center → MENU, up/down select Pump/X/Y/T1/T0. These actions require all buttons to be released first. Left/right are level-triggered and emit a command on every non-draw call while held: `CMD_T0_ADJUST` ±10 µs and `CMD_T1_ADJUST` ±1 µs per call (they reach their limits almost immediately), X/Y emit a relative `CMD_MOVE` of ±10 mm (ignored while motion is busy), and Pump emits `CMD_PUMP_ON/OFF`.
 - `State` shows `HALTED` (host halt), `PAUSE` (paused), `RUN` (generator active), or `IDLE`, in that priority order. The host halt does not disable local keyboard controls.
 - `gui_input_t::arc_counter` ("Arc cnt") and `motion_state` are not used by the GUI; `arc_counter` is not populated, so "Arc cnt" always shows 0.
-- X/Y are shown in mm with 2 decimals (`gui_input_t::x/y` are `float`, compared as integer hundredths).
+- X/Y are shown in whole mm (`gui_input_t::x/y` are `int16_t`, rounded with `lroundf` in `main()`).
 - Displayed values are cached in function-local statics. Returning from MENU redraws labels, the pump state and `State`, but X/Y/T1/T0/debug values reappear only after they change.
 
 #### Spark PWM and feedback

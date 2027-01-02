@@ -245,33 +245,35 @@ int main() {
     while (1) {
         //
         // Read one host command before processing motion
-        const reprap_input_t reprap_input = {
-            .is_idle   = g_cmd_queue.is_empty() && !motion_controller.is_busy(),
-            .is_halted = g_is_halted,
-            .x_mm      = motion_controller.get_x_mm(),
-            .y_mm      = motion_controller.get_y_mm(),
-            .x_steps   = motion_controller.get_x_steps(),
-            .y_steps   = motion_controller.get_y_steps()
-        };
-        const cmd_t host_cmd = reprap_process(reprap_input);
+        {
+            const reprap_input_t reprap_input = {
+                .is_idle   = g_cmd_queue.is_empty() && !motion_controller.is_busy(),
+                .is_halted = g_is_halted,
+                .x_mm      = motion_controller.get_x_mm(),
+                .y_mm      = motion_controller.get_y_mm(),
+                .x_steps   = motion_controller.get_x_steps(),
+                .y_steps   = motion_controller.get_y_steps()
+            };
+            const cmd_t host_cmd = reprap_process(reprap_input);
 
-        if (host_cmd.id != cmd_t::CMD_NONE) {
-            switch (host_cmd.id) {
-            case cmd_t::CMD_EMERGENCY_STOP: // Emergency stop bypass the queue
-                execute_cmd(host_cmd);
-                reprap_report_halt(reprap_get_last_error());
-                reprap_ack();
-                break;
-            case cmd_t::CMD_CLEAR_HALT: // Fault reset bypass the queue
-                execute_cmd(host_cmd);
-                reprap_ack();
-                break;
-            default:
-                if (g_is_halted) {
-                    reprap_ack(); // Acknowledge the discarded host command without enqueuing it
-                } else {
-                    if (g_cmd_queue.push(host_cmd)) {
-                        reprap_ack();
+            if (host_cmd.id != cmd_t::CMD_NONE) {
+                switch (host_cmd.id) {
+                case cmd_t::CMD_EMERGENCY_STOP: // Emergency stop bypass the queue
+                    execute_cmd(host_cmd);
+                    reprap_report_halt(reprap_get_last_error());
+                    reprap_ack();
+                    break;
+                case cmd_t::CMD_CLEAR_HALT: // Fault reset bypass the queue
+                    execute_cmd(host_cmd);
+                    reprap_ack();
+                    break;
+                default:
+                    if (g_is_halted) {
+                        reprap_ack(); // Acknowledge the discarded host command without enqueuing it
+                    } else {
+                        if (g_cmd_queue.push(host_cmd)) {
+                            reprap_ack();
+                        }
                     }
                 }
             }
@@ -293,35 +295,39 @@ int main() {
 
         //
         // Motion controller
-        const cmd_t motion_cmd = motion_controller.process();
-        if (motion_cmd.id == cmd_t::CMD_EMERGENCY_STOP && !g_is_halted) {
-            execute_cmd(motion_cmd);
-            reprap_report_halt(motion_controller.get_last_error());
+        {
+            const cmd_t motion_cmd = motion_controller.process();
+            if (motion_cmd.id == cmd_t::CMD_EMERGENCY_STOP && !g_is_halted) {
+                execute_cmd(motion_cmd);
+                reprap_report_halt(motion_controller.get_last_error());
+            }
         }
 
         //
         // GUI
-        const gui_input_t gui_input = {
-            .state              = get_state(),
-            .pump_status        = periphery_pump_is_on(),
-            .wire_supply_status = periphery_wire_supply_is_on(),
-            .wire_takeup_status = periphery_wire_takeup_is_on(),
-            .motion_state       = !motion_controller.is_busy(),
-            .tension_g          = tension_get_tension_g(),
-            .t1                 = pulse_generator_get_t1(),
-            .t0                 = pulse_generator_get_t0(),
-            .x                  = scast<int16_t>(lroundf(motion_controller.get_x_mm())),
-            .y                  = scast<int16_t>(lroundf(motion_controller.get_y_mm()))
-        };
-        const gui_output_t gui_output = gui_process(gui_input);
+        {
+            const gui_input_t gui_input = {
+                .state              = get_state(),
+                .pump_status        = periphery_pump_is_on(),
+                .wire_supply_status = periphery_wire_supply_is_on(),
+                .wire_takeup_status = periphery_wire_takeup_is_on(),
+                .motion_state       = !motion_controller.is_busy(),
+                .tension_g          = tension_get_tension_g(),
+                .t1                 = pulse_generator_get_t1(),
+                .t0                 = pulse_generator_get_t0(),
+                .x                  = scast<int16_t>(lroundf(motion_controller.get_x_mm())),
+                .y                  = scast<int16_t>(lroundf(motion_controller.get_y_mm()))
+            };
+            const gui_output_t gui_output = gui_process(gui_input);
 
-        if (pulse_generator_is_active()) {
-            // Keyboard: only pause/resume while host program is running
-            if (gui_output.cmd.id == cmd_t::CMD_PAUSE_TOGGLE) {
+            if (pulse_generator_is_active()) {
+                // Keyboard: only pause/resume while host program is running
+                if (gui_output.cmd.id == cmd_t::CMD_PAUSE_TOGGLE) {
+                    execute_cmd(gui_output.cmd);
+                }
+            } else {
                 execute_cmd(gui_output.cmd);
             }
-        } else {
-            execute_cmd(gui_output.cmd);
         }
 
         //
